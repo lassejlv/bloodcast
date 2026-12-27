@@ -52,6 +52,8 @@ static ViewKind kind;
 static Pane results, detail, side;
 static int selected, hovered = -1, requested = -1, dragging;
 static bool fresh = true, moving, tracking, light, waits, capturedDouble;
+static float slide;
+static ULONGLONG slideStart;
 static std::wstring tip, shownPage;
 static std::vector<std::pair<std::wstring, std::wstring>> emoji;
 static Rgba emojiTint;
@@ -770,7 +772,13 @@ ViewKind canvas_show(uint32_t mode, uint32_t index, BOOL waiting) {
         fresh = false;
         askMore();
     } else if (before != ViewNone) { results.clear(); detail.clear(); side.clear(); fresh = true; }
+    panel_frost(window);
     ShowWindow(window, visible ? SW_SHOWNA : SW_HIDE);
+    if (visible && before != kind) {
+        BOOL animate = TRUE;
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
+        if (animate) { slide = 14; slideStart = GetTickCount64(); }
+    }
     // A page that still loads shows a moving line at the top.
     if ((visible || kind == ViewForm) && view[L"loading"]) SetTimer(window, 1, 33, nullptr);
     redraw();
@@ -895,6 +903,19 @@ static void paint() {
     painting = target.Get();
     target->BeginDraw();
     target->Clear(colorOf(panel_look().bg));
+    if (slide) {
+        BOOL animate = TRUE;
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
+        int elapsed = (int)(GetTickCount64() - slideStart);
+        if (!animate || elapsed >= 170) { slide = 0; KillTimer(window, 2); }
+        else {
+            int t = elapsed * 1000 / 170, u = 1000 - t;
+            int curved = 1000 - (u * u / 1000) * u / 1000;
+            slide = 14.0f * (1000 - curved) / 1000.0f;
+            target->SetTransform(D2D1::Matrix3x2F::Translation(slide, 0));
+            SetTimer(window, 2, 16, nullptr);
+        }
+    }
     paintPane(results, true);
     paintPane(detail, false);
     paintPane(side, false);
@@ -902,6 +923,7 @@ static void paint() {
     target->CreateSolidColorBrush(ink(0.12f), &brush);
     if (brush && detail.frame.left > 0) target->FillRectangle(box(detail.frame.left, 0, 1, Height), brush.Get());
     if (brush && side.frame.right > side.frame.left) target->FillRectangle(box(side.frame.left, 0, 1, Height), brush.Get());
+    target->SetTransform(D2D1::Matrix3x2F::Identity());
     bool loading = !!view[L"loading"] && kind != ViewEmoji;
     if (loading) {
         BOOL animate = TRUE;
@@ -1004,7 +1026,7 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
         if (target) target->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l)));
         return 0;
     case WM_TIMER:
-        KillTimer(hwnd, w);
+        if (w != 2) KillTimer(hwnd, w);
         redraw();
         return 0;
     case WM_PICTURE:
@@ -1169,6 +1191,7 @@ BOOL canvas_open(void) {
     RegisterClassW(&type);
     auto px = [&](int value) { return MulDiv(value, look.dpi, 96); };
     window = CreateWindowExW(0, type.lpszClassName, L"", WS_CHILD, 0, px(PanelHeader), px(PanelWidth), px(PanelBody), look.window, nullptr, instance, nullptr);
+    panel_frost(window);
     tips = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0, 0, 0, look.window, nullptr, instance, nullptr);
     if (!window) return FALSE;
     TOOLINFOW info = {sizeof info, TTF_IDISHWND | TTF_SUBCLASS, window};

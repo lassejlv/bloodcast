@@ -30,6 +30,45 @@ static float scale() { return panel_look().dpi / 96.0f; }
 static int px(float value) { return (int)lroundf(value * scale()); }
 static Rgba ink(float alpha) { return colorOf(panel_look().ink, alpha); }
 
+static bool animationsOn() {
+    BOOL animate = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
+    return animate;
+}
+
+static void fadeMenu(BYTE alpha) {
+    LONG style = GetWindowLongW(window, GWL_EXSTYLE);
+    if (!(style & WS_EX_LAYERED)) SetWindowLongW(window, GWL_EXSTYLE, style | WS_EX_LAYERED);
+    SetLayeredWindowAttributes(window, 0, alpha, LWA_ALPHA);
+}
+
+static void frostMenu() {
+    Look look = panel_look();
+    if (!look.glass) return;
+    typedef struct { DWORD state, flags, color, animation; } AccentPolicy;
+    typedef struct { DWORD attribute; void *data; SIZE_T size; } CompositionData;
+    typedef BOOL (WINAPI *SetCompositionFn)(HWND, CompositionData *);
+    static SetCompositionFn set = (SetCompositionFn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute");
+    if (!set) return;
+    AccentPolicy policy = {4, 2, look.light ? 0xD0F2F2F2u : 0xD0141414u, 0};
+    CompositionData data = {19, &policy, sizeof policy};
+    set(window, &data);
+}
+
+static void playMenu(BYTE from, BYTE to, int ms) {
+    if (!animationsOn() || ms <= 0) { fadeMenu(to); return; }
+    ULONGLONG start = GetTickCount64();
+    for (;;) {
+        int elapsed = (int)(GetTickCount64() - start);
+        if (elapsed >= ms) break;
+        int t = elapsed * 1000 / ms, u = 1000 - t;
+        int curved = 1000 - (u * u / 1000) * u / 1000;
+        fadeMenu((BYTE)(from + (to - from) * curved / 1000));
+        Sleep(16);
+    }
+    fadeMenu(to);
+}
+
 void menu_add(uint32_t index, const wchar_t *title, BOOL filter) {
     Item item;
     item.title = title;
@@ -123,6 +162,9 @@ static void paint() {
     target->BeginDraw();
     target->Clear(look.light ? colorOf(RGB(250, 250, 250)) : colorOf(RGB(32, 32, 32)));
     target->CreateSolidColorBrush(ink(0.14f), &brush);
+    ComPtr<ID2D1RoundedRectangleGeometry> clip;
+    if (drawing()) drawing()->CreateRoundedRectangleGeometry({box(0, 0, width, tall), 12, 12}, &clip);
+    if (clip) target->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), clip.Get()), nullptr);
     target->DrawRoundedRectangle({box(0.5f, 0.5f, width - 1, tall - 1), 12, 12}, brush.Get(), 1);
     target->PushAxisAlignedClip(box(0, Edge, width, visible), D2D1_ANTIALIAS_MODE_ALIASED);
     if (lines.empty()) {
@@ -163,6 +205,7 @@ static void paint() {
             target->FillRectangle(box(16 + typed, top + 12, 1.2f, 16), brush.Get());
         }
     }
+    if (clip) target->PopLayer();
     if (target->EndDraw() == D2DERR_RECREATE_TARGET) target.Reset();
 }
 
@@ -291,7 +334,7 @@ void menu_show(HWND anchor, BOOL filter, const wchar_t *checked) {
     HINSTANCE instance = GetModuleHandleW(nullptr);
     if (!registered) {
         WNDCLASSW type = {};
-        type.style = CS_DROPSHADOW;
+        type.style = CS_DBLCLKS;
         type.lpfnWndProc = proc;
         type.hInstance = instance;
         type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -313,11 +356,14 @@ void menu_show(HWND anchor, BOOL filter, const wchar_t *checked) {
     }
     width = ceilf(width);
     filterItems();
-    window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, L"BloodcastMenu", L"Actions", WS_POPUP, 0, 0, 0, 0, panel_look().window, nullptr, instance, nullptr);
+    window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED, L"BloodcastMenu", L"Actions", WS_POPUP, 0, 0, 0, 0, panel_look().window, nullptr, instance, nullptr);
     if (!window) { every.clear(); return; }
     int round = 2;
     DwmSetWindowAttribute(window, 33, &round, sizeof round);
+    fadeMenu(0);
+    frostMenu();
     place(anchor);
+    playMenu(0, 255, 160);
     reveal();
     if (searchable) SetTimer(window, 1, 265, nullptr);
     HWND front = GetForegroundWindow();
@@ -370,6 +416,7 @@ void menu_show(HWND anchor, BOOL filter, const wchar_t *checked) {
         }
     }
     if (GetCapture() == window) ReleaseCapture();
+    playMenu(255, 0, 80);
     target.Reset();
     DestroyWindow(window);
     window = nullptr;

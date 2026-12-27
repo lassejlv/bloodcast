@@ -12,6 +12,7 @@
 #include <shobjidl.h>
 #include <uxtheme.h>
 #include <wincodec.h>
+#include <winreg.h>
 
 typedef struct Event {
     struct Event *next;
@@ -45,6 +46,9 @@ enum { CardHeight = 107, CardInset = 16, CardGap = 6 };
 enum { MaxBindings = 256, RichLimit = 4 * 1024 * 1024, MaxPixels = 16 * 1024 * 1024 };
 enum { DarkMode = 20, CornerPreference = 33, BackdropType = 38, NoBackdrop = 1, Acrylic = 3 };
 enum { ToastGap = 12, ToastText = 420, ToastFailure = 2, ToastWorking = 3 };
+enum { ShowMs = 190, HideMs = 100, ToastInMs = 190, ToastOutMs = 120, CompactMs = 170, MotionTick = 16 };
+enum { MotionShow = 1, MotionHide = 2, MotionCompact = 3, ToastIn = 1, ToastOut = 2 };
+enum { TimerMotion = 3, TimerToastMotion = 4 };
 static const wchar_t panelClass[] = L"BloodcastLauncher", toastClass[] = L"BloodcastToast";
 static struct {
     HWND window, query, back, filter, list, detail, status, primary, actions, heading, metadata, previous;
@@ -73,7 +77,7 @@ static struct {
     HFONT search, title, body, fine, key, answer, smallAnswer;
     HBRUSH paper;
     COLORREF bg, ink, muted, hint, selection, quiet;
-    int dpi, top;
+    int dpi, top, hover;
     BOOL visible, compact, changing, hotkey, supportsGlass, requestedGlass, glass, com;
     wchar_t *cue;
     Event *first, *last;
@@ -82,6 +86,17 @@ static struct {
     Icon icons[48];
     unsigned slot;
 } ui;
+
+static struct {
+    int kind, x, fromY, toY, fromH, toH, ms;
+    BYTE fromA, toA;
+    ULONGLONG start;
+} motion;
+static struct {
+    int kind, fromY, toY, ms;
+    BYTE fromA, toA;
+    ULONGLONG start;
+} toastMotion;
 
 static int px(int value) {
     return MulDiv(value, ui.dpi, 96);
@@ -125,9 +140,16 @@ static void emit(uint32_t code) {
 }
 
 static void rememberForeground(HWND window);
+static void moveToast(void);
+static BOOL backdrop(BOOL enable);
+static BOOL composition(HWND window, BOOL enable);
+static void stepMotion(void);
+static void stepToastMotion(void);
+static void showToastMotion(BOOL replacing);
+static void hideToastMotion(void);
 
 Look panel_look(void) {
-    return (Look){ui.window, ui.query, ui.bg, ui.ink, ui.muted, ui.selection, ui.bg == RGB(255,255,255), ui.dpi, ui.body, ui.fine};
+    return (Look){ui.window, ui.query, ui.bg, ui.ink, ui.muted, ui.selection, ui.bg == RGB(255,255,255), ui.glass, ui.dpi, ui.body, ui.fine};
 }
 
 void panel_emit(uint32_t code) { emit(code); }
@@ -429,6 +451,17 @@ void panel_round(HWND window, int radius) {
     SetWindowRgn(window, CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, corner, corner), TRUE);
 }
 
+void panel_frost(HWND child) {
+    if (!child) return;
+    LONG style = GetWindowLongW(child, GWL_EXSTYLE);
+    if (ui.glass) {
+        if (!(style & WS_EX_LAYERED)) SetWindowLongW(child, GWL_EXSTYLE, style | WS_EX_LAYERED);
+        SetLayeredWindowAttributes(child, ui.bg, 0, LWA_COLORKEY);
+    } else if (style & WS_EX_LAYERED) {
+        SetLayeredWindowAttributes(child, 0, 255, LWA_ALPHA);
+    }
+}
+
 static void strokeRound(HDC dc, RECT r, COLORREF color, int radius) {
     HPEN pen = CreatePen(PS_SOLID, 1, color);
     HGDIOBJ oldPen = SelectObject(dc, pen);
@@ -505,7 +538,7 @@ static void drawCard(HDC dc, RECT r, const Row *row, BOOL selected) {
     label(dc, (RECT){middle - px(14), r.top, middle + px(14), r.bottom - px(6)}, ui.search, ui.muted, L"\u2192", DT_CENTER);
 }
 
-static void drawRow(HDC dc, RECT r, const Row *row, BOOL selected) {
+static void drawRow(HDC dc, RECT r, const Row *row, BOOL selected, BOOL hover) {
     if (!row) return;
     if (row->card[0]) {
         drawCard(dc, r, row, selected);
@@ -517,6 +550,7 @@ static void drawRow(HDC dc, RECT r, const Row *row, BOOL selected) {
         return;
     }
     if (selected) rounded(dc, r, ui.selection, 8);
+    else if (hover) rounded(dc, r, ui.quiet, 8);
     drawIcon(dc, row, r.left + px(6), (r.top + r.bottom - px(24)) / 2, px(24));
     r.left += px(39);
     r.right -= px(8);
@@ -610,35 +644,16 @@ static void drawControl(HDC dc, RECT r, HWND control, UINT state) {
 static void drawItem(const DRAWITEMSTRUCT *item) {
     RECT r = item->rcItem;
     HDC dc = item->hDC;
-    BOOL glass = ui.glass && item->hwndItem != ui.back && item->hwndItem != ui.brand && item->hwndItem != ui.filter;
-    HPAINTBUFFER buffer = glass ? BeginBufferedPaint(item->hDC, &r, BPBF_TOPDOWNDIB, NULL, &dc) : NULL;
-    if (!buffer) dc = item->hDC;
     int saved = SaveDC(dc);
     FillRect(dc, &r, ui.paper);
     SetBkMode(dc, TRANSPARENT);
     if (item->CtlType == ODT_LISTBOX) {
-        if (item->itemID != (UINT)-1) drawRow(dc, r, (Row *)item->itemData, item->itemState & ODS_SELECTED);
+        if (item->itemID != (UINT)-1)
+            drawRow(dc, r, (Row *)item->itemData, item->itemState & ODS_SELECTED, (int)item->itemID == ui.hover);
     } else {
         drawControl(dc, r, item->hwndItem, item->itemState);
     }
     RestoreDC(dc, saved);
-    if (buffer) {
-        RGBQUAD *bits;
-        int stride;
-        if (SUCCEEDED(GetBufferedPaintBits(buffer, &bits, &stride)) && stride >= r.right - r.left) {
-            GdiFlush();
-            for (int y = 0; y < r.bottom - r.top; ++y) {
-                RGBQUAD *p = bits + y * stride;
-                for (int x = 0; x < r.right - r.left; ++x, ++p) {
-                    if (RGB(p->rgbRed, p->rgbGreen, p->rgbBlue) == ui.bg) {
-                        BYTE frost = (BYTE)(GetRValue(ui.bg) * 3 / 10);
-                        *p = (RGBQUAD){frost, frost, frost, 77};
-                    } else p->rgbReserved = 255;
-                }
-            }
-        }
-        EndBufferedPaint(buffer, TRUE);
-    }
 }
 
 static void freeRow(Row *row) {
@@ -690,6 +705,20 @@ static LRESULT CALLBACK listProc(HWND list, UINT msg, WPARAM w, LPARAM l, UINT_P
         SetFocus(ui.query);
         SetCapture(list);
         return 0;
+    }
+    if (msg == WM_MOUSEMOVE) {
+        DWORD hit = (DWORD)SendMessageW(list, LB_ITEMFROMPOINT, 0, l);
+        int hover = HIWORD(hit) ? -1 : (int)LOWORD(hit);
+        if (hover != ui.hover) {
+            ui.hover = hover;
+            InvalidateRect(list, NULL, FALSE);
+        }
+        TRACKMOUSEEVENT track = {sizeof track, TME_LEAVE, list, 0};
+        TrackMouseEvent(&track);
+    }
+    if (msg == WM_MOUSELEAVE && ui.hover != -1) {
+        ui.hover = -1;
+        InvalidateRect(list, NULL, FALSE);
     }
     if ((msg == WM_LBUTTONUP || msg == WM_RBUTTONUP) && GetCapture() == list) {
         ReleaseCapture();
@@ -765,7 +794,11 @@ static void drawSkeleton(HDC dc) {
 static LRESULT CALLBACK toastProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     if (msg == WM_TIMER && w == 1) {
         KillTimer(window, 1);
-        ShowWindow(window, SW_HIDE);
+        hideToastMotion();
+        return 0;
+    }
+    if (msg == WM_TIMER && w == TimerToastMotion) {
+        stepToastMotion();
         return 0;
     }
     if (msg == WM_TIMER) {
@@ -844,7 +877,7 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
     KillTimer(ui.toast, 2);
     wchar_t *message = len ? wide(text, len) : NULL;
     if (!message) {
-        ShowWindow(ui.toast, SW_HIDE);
+        hideToastMotion();
         return;
     }
     for (wchar_t *c = message; *c; ++c) if (*c == L'\n' || *c == L'\r') *c = L' ';
@@ -856,9 +889,11 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
     ReleaseDC(ui.toast, dc);
     BOOL wraps = width > px(ToastText);
     placeToast(min(width, px(ToastText)) + px(tone ? 52 : 32), px(wraps ? 52 : 36));
+    BOOL replacing = IsWindowVisible(ui.toast) && toastMotion.kind != ToastOut;
     SetWindowTextW(ui.toast, message);
     ShowWindow(ui.toast, SW_SHOWNOACTIVATE);
     InvalidateRect(ui.toast, NULL, FALSE);
+    showToastMotion(replacing);
     if (tone == ToastWorking) SetTimer(ui.toast, 2, 80, NULL);
     else SetTimer(ui.toast, 1, tone == ToastFailure ? 5000 : 2500, NULL);
 }
@@ -925,16 +960,14 @@ static LRESULT CALLBACK panelProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     case WM_CTLCOLORLISTBOX:
         SetTextColor((HDC)w, (HWND)l == ui.metadata ? ui.muted : ui.ink);
         SetBkColor((HDC)w, ui.bg);
-        if (ui.glass && msg == WM_CTLCOLORLISTBOX) return (LRESULT)GetStockObject(BLACK_BRUSH);
         return (LRESULT)ui.paper;
+    case WM_TIMER:
+        if (w == TimerMotion) stepMotion();
+        return 0;
     case WM_ERASEBKGND: {
         RECT r;
         GetClientRect(window, &r);
         FillRect((HDC)w, &r, ui.paper);
-        if (ui.glass) {
-            r.top = px(Header);
-            FillRect((HDC)w, &r, GetStockObject(BLACK_BRUSH));
-        }
         strokeRound((HDC)w, r, ui.muted, px(PanelRadius));
         if (ui.loading) drawSkeleton((HDC)w);
         if (ui.split) {
@@ -984,14 +1017,178 @@ static void theme(BOOL light) {
     DwmSetWindowAttribute(ui.window, DarkMode, &dark, sizeof dark);
     HWND scrolling[] = {ui.list, ui.detail, ui.grid};
     for (size_t i = 0; i < ARRAYSIZE(scrolling); ++i) if (scrolling[i]) darken(scrolling[i], L"DarkMode_Explorer");
+    if (ui.glass) backdrop(TRUE);
     clearIcons();
+}
+
+typedef struct {
+    DWORD state, flags, color, animation;
+} AccentPolicy;
+typedef struct {
+    DWORD attribute;
+    void *data;
+    SIZE_T size;
+} CompositionData;
+typedef BOOL (WINAPI *SetCompositionFn)(HWND, CompositionData *);
+
+static BOOL animationsOn(void) {
+    BOOL animate = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0);
+    return animate;
+}
+
+static BYTE restAlpha(void) {
+    return 255;
+}
+
+static void layered(HWND window, BYTE alpha) {
+    if (!window) return;
+    LONG style = GetWindowLongW(window, GWL_EXSTYLE);
+    if (!(style & WS_EX_LAYERED)) SetWindowLongW(window, GWL_EXSTYLE, style | WS_EX_LAYERED);
+    SetLayeredWindowAttributes(window, 0, alpha, LWA_ALPHA);
+}
+
+static int ease(int from, int to, int elapsed, int duration) {
+    if (duration <= 0 || elapsed >= duration) return to;
+    int t = elapsed * 1000 / duration, u = 1000 - t;
+    int curved = 1000 - (u * u / 1000) * u / 1000;
+    return from + (to - from) * curved / 1000;
+}
+
+static BOOL composition(HWND window, BOOL enable) {
+    static SetCompositionFn set;
+    if (!set) set = (SetCompositionFn)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute");
+    if (!set || !window) return FALSE;
+    AccentPolicy policy = {0};
+    if (enable) {
+        BOOL light = ui.bg == RGB(255, 255, 255);
+        policy.state = 4;
+        policy.flags = 2;
+        policy.color = light ? 0xD0F2F2F2 : 0xD0141414;
+    }
+    CompositionData data = {19, &policy, sizeof policy};
+    return set(window, &data);
 }
 
 static BOOL backdrop(BOOL enable) {
     int type = enable ? Acrylic : NoBackdrop;
-    MARGINS margins = {.cyBottomHeight = enable ? px(panelHeight()) - px(Header) : 0};
-    return DwmSetWindowAttribute(ui.window, BackdropType, &type, sizeof type) == S_OK &&
-           DwmExtendFrameIntoClientArea(ui.window, &margins) == S_OK;
+    DwmSetWindowAttribute(ui.window, BackdropType, &type, sizeof type);
+    MARGINS margins = enable ? (MARGINS){-1, -1, -1, -1} : (MARGINS){0};
+    DwmExtendFrameIntoClientArea(ui.window, &margins);
+    composition(ui.window, enable);
+    composition(ui.toast, enable);
+    layered(ui.window, restAlpha());
+    if (ui.toast) layered(ui.toast, restAlpha());
+    return TRUE;
+}
+
+static void stopMotion(void) {
+    if (ui.window) KillTimer(ui.window, TimerMotion);
+    motion.kind = 0;
+}
+
+static void finishHide(void) {
+    stopMotion();
+    ShowWindow(ui.window, SW_HIDE);
+    layered(ui.window, restAlpha());
+}
+
+static void startMotion(int kind, int ms, BYTE fromA, BYTE toA, int fromY, int toY, int fromH, int toH) {
+    RECT r;
+    GetWindowRect(ui.window, &r);
+    motion.kind = kind;
+    motion.x = r.left;
+    motion.fromY = fromY;
+    motion.toY = toY;
+    motion.fromH = fromH;
+    motion.toH = toH;
+    motion.fromA = fromA;
+    motion.toA = toA;
+    motion.ms = ms;
+    motion.start = GetTickCount64();
+    SetTimer(ui.window, TimerMotion, MotionTick, NULL);
+}
+
+static void stepMotion(void) {
+    if (!motion.kind) return;
+    int elapsed = (int)(GetTickCount64() - motion.start);
+    BYTE alpha = (BYTE)ease(motion.fromA, motion.toA, elapsed, motion.ms);
+    int y = ease(motion.fromY, motion.toY, elapsed, motion.ms);
+    int h = ease(motion.fromH, motion.toH, elapsed, motion.ms);
+    layered(ui.window, alpha);
+    SetWindowPos(ui.window, NULL, motion.x, y, px(Width), h, SWP_NOZORDER | SWP_NOACTIVATE);
+    panel_round(ui.window, px(PanelRadius));
+    moveToast();
+    if (elapsed < motion.ms) return;
+    int kind = motion.kind;
+    stopMotion();
+    if (kind == MotionHide && !ui.visible) finishHide();
+    else {
+        layered(ui.window, restAlpha());
+        panel_round(ui.window, px(PanelRadius));
+    }
+}
+
+static void stepToastMotion(void) {
+    if (!toastMotion.kind || !ui.toast) return;
+    int elapsed = (int)(GetTickCount64() - toastMotion.start);
+    BYTE alpha = (BYTE)ease(toastMotion.fromA, toastMotion.toA, elapsed, toastMotion.ms);
+    int y = ease(toastMotion.fromY, toastMotion.toY, elapsed, toastMotion.ms);
+    RECT r;
+    GetWindowRect(ui.toast, &r);
+    layered(ui.toast, alpha);
+    SetWindowPos(ui.toast, HWND_TOPMOST, r.left, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    if (elapsed < toastMotion.ms) return;
+    int kind = toastMotion.kind;
+    toastMotion.kind = 0;
+    KillTimer(ui.toast, TimerToastMotion);
+    if (kind == ToastOut) {
+        ShowWindow(ui.toast, SW_HIDE);
+        layered(ui.toast, restAlpha());
+    } else layered(ui.toast, restAlpha());
+}
+
+static void showToastMotion(BOOL replacing) {
+    RECT r;
+    GetWindowRect(ui.toast, &r);
+    if (!animationsOn() || replacing) {
+        toastMotion.kind = 0;
+        KillTimer(ui.toast, TimerToastMotion);
+        layered(ui.toast, restAlpha());
+        return;
+    }
+    int rise = ui.visible ? px(8) : -px(8);
+    layered(ui.toast, 0);
+    SetWindowPos(ui.toast, HWND_TOPMOST, r.left, r.top + rise, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+    toastMotion.kind = ToastIn;
+    toastMotion.fromA = 0;
+    toastMotion.toA = restAlpha();
+    toastMotion.fromY = r.top + rise;
+    toastMotion.toY = r.top;
+    toastMotion.ms = ToastInMs;
+    toastMotion.start = GetTickCount64();
+    SetTimer(ui.toast, TimerToastMotion, MotionTick, NULL);
+}
+
+static void hideToastMotion(void) {
+    if (!ui.toast || !IsWindowVisible(ui.toast)) return;
+    KillTimer(ui.toast, 1);
+    KillTimer(ui.toast, 2);
+    if (!animationsOn()) {
+        toastMotion.kind = 0;
+        ShowWindow(ui.toast, SW_HIDE);
+        return;
+    }
+    RECT r;
+    GetWindowRect(ui.toast, &r);
+    toastMotion.kind = ToastOut;
+    toastMotion.fromA = restAlpha();
+    toastMotion.toA = 0;
+    toastMotion.fromY = r.top;
+    toastMotion.toY = r.top;
+    toastMotion.ms = ToastOutMs;
+    toastMotion.start = GetTickCount64();
+    SetTimer(ui.toast, TimerToastMotion, MotionTick, NULL);
 }
 
 static void rememberForeground(HWND window) {
@@ -1069,31 +1266,40 @@ uint32_t bc_open(void) {
     ui.com = SUCCEEDED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED));
     CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&ui.wic);
     BufferedPaintInit();
-    WNDCLASSW wc = {.style = CS_DROPSHADOW, .lpfnWndProc = panelProc, .hInstance = GetModuleHandleW(NULL),
+    WNDCLASSW wc = {.lpfnWndProc = panelProc, .hInstance = GetModuleHandleW(NULL),
                     .hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512)), .lpszClassName = panelClass};
     if (!RegisterClassW(&wc)) goto fail;
-    ui.window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, panelClass, L"Bloodcast",
+    ui.window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, panelClass, L"Bloodcast",
                                 WS_POPUP | WS_CLIPCHILDREN, 0, 0, px(Width), px(Height), NULL, NULL, wc.hInstance, NULL);
     if (!ui.window) goto fail;
+    layered(ui.window, 255);
     wc.lpfnWndProc = toastProc;
     wc.lpszClassName = toastClass;
     if (!RegisterClassW(&wc)) goto fail;
     ui.toast = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED,
                                toastClass, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, wc.hInstance, NULL);
     if (!ui.toast) goto fail;
-    SetLayeredWindowAttributes(ui.toast, 0, 255, LWA_ALPHA);
+    layered(ui.toast, 255);
     ui.mark = asset(L"bloodcast.png", 20);
     ui.arrow = asset(L"arrow-left.png", 20);
     ui.store = asset(L"store.png", 14);
     theme(FALSE);
     int round = 2;
-    BOOL noMotion = TRUE;
+    BOOL noMotion = FALSE;
+    DWORD transparency = 1, transparencySize = sizeof transparency;
+    BOOL compositionOn = FALSE;
     DwmSetWindowAttribute(ui.window, CornerPreference, &round, sizeof round);
     DwmSetWindowAttribute(ui.toast, CornerPreference, &round, sizeof round);
+    int noShadow = 1;
+    DwmSetWindowAttribute(ui.window, 2, &noShadow, sizeof noShadow);
+    DwmSetWindowAttribute(ui.toast, 2, &noShadow, sizeof noShadow);
     panel_round(ui.window, px(PanelRadius));
     DwmSetWindowAttribute(ui.window, DWMWA_TRANSITIONS_FORCEDISABLED, &noMotion, sizeof noMotion);
-    int material;
-    ui.supportsGlass = DwmGetWindowAttribute(ui.window, BackdropType, &material, sizeof material) == S_OK;
+    DwmIsCompositionEnabled(&compositionOn);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                 L"EnableTransparency", RRF_RT_REG_DWORD, NULL, &transparency, &transparencySize);
+    ui.supportsGlass = compositionOn && transparency;
+    ui.hover = -1;
     ui.search = font(17, FW_NORMAL);
     ui.title = font(13, FW_MEDIUM);
     ui.body = font(13, FW_NORMAL);
@@ -1202,19 +1408,35 @@ void bc_masked(uint32_t on) {
 
 void bc_compact(uint32_t on) {
     if (ui.compact == !!on) return;
+    RECT r;
+    GetWindowRect(ui.window, &r);
+    int from = r.bottom - r.top;
     ui.compact = !!on;
     if (ui.glass) backdrop(TRUE);
-    SetWindowPos(ui.window, NULL, 0, 0, px(Width), px(panelHeight()), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
-    panel_round(ui.window, px(PanelRadius));
-    moveToast();
+    int to = px(panelHeight());
+    if (!animationsOn() || !ui.visible || !IsWindowVisible(ui.window) || from == to) {
+        stopMotion();
+        SetWindowPos(ui.window, NULL, 0, 0, px(Width), to, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        panel_round(ui.window, px(PanelRadius));
+        moveToast();
+        return;
+    }
+    startMotion(MotionCompact, CompactMs, restAlpha(), restAlpha(), r.top, r.top, from, to);
 }
 
 void bc_show(uint32_t visible) {
     ui.visible = visible != 0;
     if (!visible) {
-        ShowWindow(ui.window, SW_HIDE);
+        if (!IsWindowVisible(ui.window) || !animationsOn()) {
+            finishHide();
+            return;
+        }
+        RECT r;
+        GetWindowRect(ui.window, &r);
+        startMotion(MotionHide, HideMs, restAlpha(), 0, r.top, r.top, r.bottom - r.top, r.bottom - r.top);
         return;
     }
+    stopMotion();
     HWND previous = GetForegroundWindow();
     rememberForeground(previous);
     if (previous != ui.window && previous != ui.dialog) ui.previous = previous;
@@ -1225,9 +1447,12 @@ void bc_show(uint32_t visible) {
     RECT r = monitor.rcWork;
     int x = r.left + (r.right - r.left - px(Width)) / 2;
     int y = r.top + max(0, MulDiv(r.bottom - r.top, 38, 100) - px(Height) / 2);
-    SetWindowPos(ui.window, HWND_TOPMOST, x, y, px(Width), px(panelHeight()), SWP_SHOWWINDOW);
+    int rise = animationsOn() ? px(7) : 0;
+    layered(ui.window, rise ? 0 : restAlpha());
+    SetWindowPos(ui.window, HWND_TOPMOST, x, y + rise, px(Width), px(panelHeight()), SWP_SHOWWINDOW);
     panel_round(ui.window, px(PanelRadius));
     moveToast();
+    if (rise) startMotion(MotionShow, ShowMs, 0, restAlpha(), y + rise, y, px(panelHeight()), px(panelHeight()));
     if (!SetForegroundWindow(ui.window) || GetForegroundWindow() != ui.window) {
         // Windows keeps programs that didn't get the last input in the background. An empty one counts, too.
         INPUT nothing = {.type = INPUT_MOUSE};
@@ -1812,6 +2037,7 @@ void bc_begin(uint32_t light, uint32_t glass, uint32_t back, const uint8_t *quer
     ui.mode = 0;
     ui.hasAvatars = FALSE;
     ui.split = FALSE;
+    ui.hover = -1;
     ui.top = (int)SendMessageW(ui.list, LB_GETTOPINDEX, 0, 0);
     SendMessageW(ui.grid, WM_SETREDRAW, FALSE, 0);
     ListView_DeleteAllItems(ui.grid);
@@ -1956,16 +2182,20 @@ static void layoutFooter(const uint8_t *status, size_t slen, const uint8_t *acti
 
 void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen,
             const uint8_t *detail, size_t dlen, uint32_t loading) {
+    BOOL enable = ui.requestedGlass;
+    if (ui.glass != enable) ui.glass = backdrop(enable) && enable;
     BOOL typing = ui.view != ViewDetail && ui.view != ViewForm;
     ui.view = canvas_show(ui.mode, selected, loading || ui.compact);
+    panel_frost(canvas_window());
+    panel_frost(ui.list);
+    panel_frost(ui.grid);
+    panel_frost(ui.detail);
     BOOL drawn = ui.view != ViewNone, titled = ui.view == ViewDetail || ui.view == ViewForm;
     // The page shows its own text, and the plain version of it is only for other platforms.
     if (drawn) dlen = 0;
     ui.loading = loading != 0;
     ui.split = ui.split && ui.rows && !dlen;
     BOOL grid = ui.mode == 3 && !dlen && !ui.loading && !drawn;
-    BOOL enable = ui.requestedGlass && !dlen && !ui.split && !grid && !drawn;
-    if (ui.glass != enable) ui.glass = backdrop(enable) && enable;
     int rightEdge = ui.split ? Split : Width;
     MoveWindow(ui.list, px(8), px(Header + 4), px(rightEdge - 16), px(Height - Header - Footer - 8), FALSE);
     if (ui.split) {

@@ -628,6 +628,7 @@ static bool open() {
     RegisterClassW(&type);
     panel = CreateWindowExW(WS_EX_CONTROLPARENT, type.lpszClassName, L"", WS_CHILD | WS_VSCROLL | WS_CLIPCHILDREN, 0, px(PanelHeader), px(PanelWidth), px(PanelBody),
                             look.window, nullptr, type.hInstance, nullptr);
+    panel_frost(panel);
     INITCOMMONCONTROLSEX dates = {sizeof dates, ICC_DATE_CLASSES};
     InitCommonControlsEx(&dates);
     caption = CreateFontW(-px(11), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -637,6 +638,7 @@ static bool open() {
 
 void form_show(const Json &next, bool themed) {
     if (!open()) return;
+    panel_frost(panel);
     Look look = panel_look();
     if (!paper || themed) {
         if (paper) DeleteObject(paper);
