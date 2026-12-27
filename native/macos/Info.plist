@@ -13,7 +13,7 @@
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>System commands and the extensions you run can control other apps.</string>
-  <key>SUFeedURL</key><string>https://github.com/lassejlv/bloodcast/releases/latest/download/appcast.xml</string>
+  <key>SUFeedURL</key><string>https://github.com/vestergaardtechnology/bloodcast/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key><string>46PuBwm3/pKciBWljH/xhCMItNs8IiGXCj1WyxVRAmI=</string>
   <key>SUEnableAutomaticChecks</key><true/>
   <key>SUVerifyUpdateBeforeExtraction</key><true/>
