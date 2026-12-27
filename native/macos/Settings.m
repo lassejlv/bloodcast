@@ -1,5 +1,6 @@
 #import "Launcher.h"
 #import "ShortcutKey.h"
+#import <ServiceManagement/ServiceManagement.h>
 
 typedef NS_ENUM(NSInteger, SettingsPage) { General, Appearance, Clipboard, Extensions, AskAI };
 typedef NS_ENUM(NSInteger, LauncherDestination) {
@@ -12,10 +13,12 @@ typedef NS_ENUM(NSInteger, LauncherDestination) {
 @property NSView *detail;
 @property NSArray<NSNumber *> *matches;
 @property SettingsPage page;
-@property BOOL light, glass, history, encrypted, extensions;
+@property BOOL light, glass, history, encrypted, extensions, trusted;
+@property SMAppServiceStatus login;
 @property uint32_t flags;
 @property NSMutableSet<NSString *> *opened;
 - (void)extensionsChanged;
+- (void)keysChanged;
 @property NSMutableArray<NSString *> *codexModels, *claudeModels;
 @end
 
@@ -162,7 +165,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 - (void)controlTextDidChange:(NSNotification *)note { [self filterPages]; }
 
 - (void)filterPages {
-    NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome snippets expand keyword text replacement typing",
+    NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome snippets expand keyword text replacement typing spotlight command cmd space replace menu bar status icon tray background login startup boot permissions accessibility privacy automatic download install quit exit",
                        @"appearance theme light dark translucent background glass transparency compact mode size window",
                        @"clipboard history privacy encrypted storage copy paste",
                        @"extensions raycast store manage install uninstall remove disable commands configure folder plugins",
@@ -252,8 +255,45 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     if (sender.tag == 39) _extensions = on;
     if (sender.tag == 46) _flags = (_flags & ~(1u << 20)) | (on ? 1u << 20 : 0);
     if (sender.tag == 52) _flags = (_flags & ~(1u << 21)) | (on ? 1u << 21 : 0);
+    if (sender.tag == 54) _flags = (_flags & ~(1u << 23)) | (on ? 1u << 23 : 0);
+    if (sender.tag == 56) _flags = (_flags & ~(1u << 24)) | (on ? 1u << 24 : 0);
     emit((uint32_t)sender.tag | (on ? 256 : 0));
-    if (sender.tag != 18 && sender.tag != 46 && sender.tag != 52) [self showPage];
+    // the launcher answers a new shortcut with keysChanged
+    if (sender.tag != 18 && sender.tag != 46 && sender.tag != 52 && sender.tag != 54 && sender.tag != 56) [self showPage];
+}
+
+- (void)changeLogin:(NSSwitch *)sender {
+    BOOL on = sender.state == NSControlStateValueOn;
+    SMAppService *service = SMAppService.mainAppService;
+    NSError *error;
+    BOOL done = on ? [service registerAndReturnError:&error] : [service unregisterAndReturnError:&error];
+    if (!done && service.status != SMAppServiceStatusRequiresApproval) {
+        sender.state = on ? NSControlStateValueOff : NSControlStateValueOn;
+        NSAlert *alert = [NSAlert new];
+        alert.messageText = on ? @"Couldn’t open Bloodcast at login" : @"Couldn’t stop opening Bloodcast at login";
+        alert.informativeText = error.localizedDescription ?: @"Try again from System Settings → General → Login Items.";
+        [alert runModal];
+    }
+    if (on && service.status == SMAppServiceStatusRequiresApproval) [SMAppService openSystemSettingsLoginItems];
+    [self redrawLater];
+}
+
+- (void)askAccess:(id)sender {
+    // the prompt lists Bloodcast in system settings, which may already be open
+    AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
+}
+
+- (void)changeUpdates:(NSSwitch *)sender {
+    setUpdateHabit((uint32_t)sender.tag, sender.state == NSControlStateValueOn);
+    if (sender.tag == 1) [self redrawLater];
+}
+
+- (void)becomeKeyWindow {
+    [super becomeKeyWindow];
+    // access and login items change in system settings
+    if (_detail && _page == General && _matches.count &&
+        (_trusted != AXIsProcessTrusted() || _login != SMAppService.mainAppService.status)) [self showPage];
 }
 
 - (void)chooseLook:(LookChoice *)sender {
@@ -282,24 +322,75 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     header.spacing = 10;
     header.edgeInsets = NSEdgeInsetsMake(10, 10, 10, 14);
     [header.heightAnchor constraintEqualToConstant:80].active = YES;
-    NSString *key = _flags & 8 ? @"⌃ ⌥ Space" : _flags & 2 ? @"⌥ Space" : @"Not registered";
+    BOOL replace = (_flags & (1u << 23)) != 0, replaced = (_flags & (1u << 22)) != 0;
+    NSString *key = replaced ? @"⌘ Space" : _flags & 8 ? @"⌃ ⌥ Space" : _flags & 2 ? @"⌥ Space" : @"Not registered";
     NSTextField *shortcut = settingText(key, 13, NSFontWeightMedium, NSColor.secondaryLabelColor);
     shortcut.accessibilityLabel = @"Open Bloodcast";
+    NSString *spotlight = replace && !replaced ? @"Another app uses ⌘ Space, so Bloodcast keeps its usual shortcut." :
+        @"Open Bloodcast with ⌘ Space. Spotlight gets it back when you turn this off or quit Bloodcast.";
+    _trusted = AXIsProcessTrusted();
+    NSView *access = _trusted ? settingText(@"Allowed", 13, NSFontWeightMedium, NSColor.secondaryLabelColor) :
+        [NSButton buttonWithTitle:@"Allow…" target:self action:@selector(askAccess:)];
+    access.accessibilityLabel = _trusted ? @"Accessibility allowed" : @"Allow Accessibility";
     NSButton *refresh = [NSButton buttonWithTitle:@"Refresh Now" target:app action:@selector(button:)];
     refresh.tag = 20;
-    return @[
+    NSButton *quit = [NSButton buttonWithTitle:@"Quit" target:app action:@selector(button:)];
+    quit.tag = 11;
+    NSMutableArray *sections = [@[
         group(@[header]),
         section(@"Keyboard", @[
             row(@"Open Bloodcast", nil, shortcut),
+            row(@"Replace Spotlight", spotlight, [self toggle:@"Replace Spotlight" code:54 value:replace]),
             row(@"Hotkeys and aliases", @"Assign shortcuts to apps and commands.", [self button:@"Manage…" destination:Hotkeys]),
-            row(@"Expand snippets", _flags & 64 ? @"Needs Accessibility access in System Settings → Privacy & Security." :
-                @"Type a snippet’s keyword in any app to replace it with the snippet.",
+            row(@"Expand snippets", _trusted ? @"Type a snippet’s keyword in any app to replace it with the snippet." :
+                @"Needs Accessibility access below.",
                 [self toggle:@"Expand snippets" code:52 value:(_flags & (1u << 21)) != 0])
         ]),
+        section(@"Background", @[
+            [self loginRow],
+            row(@"Show in menu bar", @"Open Bloodcast, its settings or quit from the menu bar.",
+                [self toggle:@"Show in menu bar" code:56 value:(_flags & (1u << 24)) != 0])
+        ]),
+        section(@"Permissions", @[
+            row(@"Accessibility", _trusted ? @"Bloodcast can paste, expand snippets, arrange windows and read selected text." :
+                @"Needed to paste, expand snippets, arrange windows and read selected text.", access)
+        ])
+    ] mutableCopy];
+    if (_flags & 128) [sections addObject:[self updatesSection]];
+    [sections addObjectsFromArray:@[
         section(@"Applications and extensions", @[
             row(@"Refresh index", @"Bloodcast checks for application changes in the background every minute.", refresh)
-        ])
-    ];
+        ]),
+        group(@[row(@"Quit Bloodcast", replaced ? @"Spotlight gets ⌘ Space back until Bloodcast opens again." :
+                    @"Bloodcast keeps running in the background so it opens instantly.", quit)])
+    ]];
+    return sections;
+}
+
+- (NSView *)loginRow {
+    _login = SMAppService.mainAppService.status;
+    BOOL bundled = NSBundle.mainBundle.bundleIdentifier != nil;
+    NSSwitch *toggle = [self toggle:@"Open at login" code:0
+                              value:_login == SMAppServiceStatusEnabled || _login == SMAppServiceStatusRequiresApproval];
+    toggle.action = @selector(changeLogin:);
+    toggle.enabled = bundled;
+    NSString *hint = !bundled ? @"Only the installed app can open at login." :
+        _login == SMAppServiceStatusRequiresApproval ? @"Allow Bloodcast in System Settings → General → Login Items." :
+        @"Start Bloodcast in the background when you log in.";
+    return row(@"Open at login", hint, toggle);
+}
+
+- (NSView *)updatesSection {
+    uint32_t habits = updateHabits();
+    NSSwitch *check = [self toggle:@"Check for updates automatically" code:1 value:(habits & 1) != 0];
+    check.action = @selector(changeUpdates:);
+    NSSwitch *install = [self toggle:@"Install updates automatically" code:2 value:(habits & 2) != 0];
+    install.action = @selector(changeUpdates:);
+    install.enabled = (habits & 1) && (habits & 4);
+    return section(@"Updates", @[
+        row(@"Check automatically", @"Look for a new version once a day.", check),
+        row(@"Install automatically", @"Download updates in the background and install them when Bloodcast quits.", install)
+    ]);
 }
 
 - (NSArray<NSView *> *)appearancePage {
@@ -441,14 +532,17 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     [app.events addObject:@[@51, [NSString stringWithFormat:@"%@\t%@", on.boolValue ? @"enable" : @"disable", sender.identifier]]];
 }
 
-- (void)extensionsChanged {
-    if (_page != Extensions || !_matches.count) return;
+- (void)extensionsChanged { if (_page == Extensions && _matches.count) [self redrawLater]; }
+
+- (void)keysChanged { if (_page == General && _matches.count) [self redrawLater]; }
+
+- (void)redrawLater {
     // Let a switch finish moving before its row is drawn again.
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(redrawExtensions) object:nil];
-    [self performSelector:@selector(redrawExtensions) withObject:nil afterDelay:0.25];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+    [self performSelector:@selector(redraw:) withObject:@(_page) afterDelay:0.25];
 }
 
-- (void)redrawExtensions { if (self.visible && _page == Extensions && _matches.count) [self showPage]; }
+- (void)redraw:(NSNumber *)page { if (self.visible && _page == page.integerValue && _matches.count) [self showPage]; }
 
 - (void)providerChanged:(NSPopUpButton *)sender {
     uint32_t provider = (uint32_t)sender.indexOfSelectedItem;
@@ -700,6 +794,13 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
         [prefs center];
         bringForward(prefs);
     }
+}
+
+void settingsKeysChanged(uint32_t keys) {
+    if (![app.preferences isKindOfClass:SettingsWindow.class]) return;
+    SettingsWindow *prefs = (SettingsWindow *)app.preferences;
+    prefs.flags = (prefs.flags & ~(2u | 8u | 1u << 22)) | keys;
+    if (prefs.visible) [prefs keysChanged];
 }
 
 void bc_extensions(const uint8_t *data, size_t len) {

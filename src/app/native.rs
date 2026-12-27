@@ -11,6 +11,10 @@ mod ffi {
     unsafe extern "C" {
         pub(super) fn bc_open() -> u32;
         pub(super) fn bc_bind(slot: u32, mods: u32, key: u32) -> u32;
+        #[cfg(target_os = "macos")]
+        pub(super) fn bc_launch_key(spotlight: u32) -> u32;
+        #[cfg(target_os = "macos")]
+        pub(super) fn bc_menu_bar(on: u32);
         pub(super) fn bc_window(action: u32) -> u32;
         pub(super) fn bc_targets(data: *mut u8, data_len: usize) -> u32;
         pub(super) fn bc_focus(index: u32) -> u32;
@@ -182,6 +186,24 @@ pub(crate) fn open() -> u32 {
 
 pub(crate) fn bind(slot: u32, mods: u32, key: u32) -> u32 {
     native!(bc_bind(slot, mods, key))
+}
+
+/// register the shortcut that opens the launcher
+///
+/// @param spotlight take `⌘ Space` from Spotlight when set
+///
+/// @returns capability bits for the shortcut it got
+#[cfg(target_os = "macos")]
+pub(crate) fn launch_key(spotlight: u32) -> u32 {
+    native!(bc_launch_key(spotlight))
+}
+
+/// show or hide bloodcast's item in the menu bar
+///
+/// @param on show the item when set
+#[cfg(target_os = "macos")]
+pub(crate) fn menu_bar(on: u32) {
+    native!(bc_menu_bar(on));
 }
 
 pub(crate) fn window(action: u32) -> u32 {

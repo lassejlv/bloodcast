@@ -129,6 +129,7 @@ use crate::app::jobs::self_folder;
 use crate::app::r#loop::event_loop;
 use crate::app::native::{self, path_in};
 use crate::app::navigation::refresh;
+use crate::app::preferences::{place_menu_bar, register_launch_key};
 use crate::app::state::State;
 use crate::app::toasts::{Tone, toast};
 use crate::extensions::discovery::discover;
@@ -207,14 +208,15 @@ fn launcher(home: String) -> u8 {
         let _ = io::stderr().write_all("Bloodcast couldn’t open a native window.\n".as_bytes());
         return 2;
     }
-    s.hotkey = flags & 2 != 0;
     s.capabilities = flags;
+    register_launch_key(&mut s);
+    place_menu_bar(&s);
     index_updates(&mut s);
     s.rates = load_rates(&s.data);
     read_shortcuts(&mut s);
     refresh(&mut s);
     restore_keys(&mut s);
-    if flags & 8 != 0 {
+    if s.capabilities & 8 != 0 {
         toast(&mut s, Tone::Info, "Shortcut: Ctrl + Alt + Space");
     }
     if !s.hotkey {

@@ -18,6 +18,12 @@ Bloodcast reopens where you left it. After 90 seconds, or once you've run someth
 
 If the shortcut is taken, Bloodcast tries `Ctrl Alt Space`. Most Wayland desktops reserve both, so bind the executable in your desktop's shortcut settings instead. It then runs once each time you press it.
 
+On a Mac, turn on **Replace Spotlight** in **Settings → General** to open Bloodcast with `⌘ Space`. Bloodcast turns Spotlight's shortcut off for you and gives it back when you turn the option off or quit. If another app already uses `⌘ Space`, Bloodcast keeps its usual shortcut.
+
+On a Mac, the drop in the menu bar opens Bloodcast or its settings, checks for updates and quits it. Hide it with **Show in menu bar** in **Settings → General**.
+
+**Settings → General** on a Mac also lets you open Bloodcast at login, grant Accessibility access, choose whether updates check and install automatically, and quit Bloodcast.
+
 For a smaller launcher, turn on **Compact mode** in **Settings → Appearance** (it's directly in Settings on Linux and Windows). It shows only the search bar until you type or press `↓`.
 
 Messages from Bloodcast and its extensions appear in a small toast below the launcher, or at the bottom of the screen when the launcher is hidden.

@@ -129,6 +129,12 @@ void showSkeleton(BOOL loading);
 void showUpdateBadge(void);
 BOOL startUpdater(void);
 uint32_t bc_update(void);
+// bit 1 checks for updates automatically, bit 2 installs them and bit 4 allows installing
+uint32_t updateHabits(void);
+void setUpdateHabit(uint32_t habit, BOOL on);
+void settingsKeysChanged(uint32_t keys);
+// capability bits for the launcher shortcut, 2 when there is one, 8 for ⌃ ⌥ space and 1 << 22 for ⌘ space
+uint32_t launchKeys(void);
 void dissolve(NSView *view, CGFloat band);
 extern const int64_t snippetMarker;
 NSString *snippetMatch(NSString *text, BOOL start, NSDictionary<NSString *, NSString *> *table);

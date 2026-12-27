@@ -1,6 +1,7 @@
 #import "Launcher.h"
 #import <malloc/malloc.h>
 #import <CoreServices/CoreServices.h>
+#import <dlfcn.h>
 
 NSString *str(const uint8_t *p, size_t n) {
     return n ? [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"" : @"";
@@ -10,6 +11,7 @@ static EventHotKeyRef hotKey;
 static EventHotKeyRef customKeys[257];
 
 static EventHandlerRef keyHandler;
+static void restoreSpotlight(void);
 
 void emit(uint32_t code) { [app.events addObject:@(code)]; }
 
@@ -104,6 +106,8 @@ static NSImage *panelMask(void) {
     return field;
 }
 - (void)button:(id)sender { emit((uint32_t)[sender tag]); }
+// logging out or an update quits without bc_close
+- (void)applicationWillTerminate:(NSNotification *)note { restoreSpotlight(); }
 - (void)showMenuFrom:(NSButton *)button {
     trackRow(nil);
     BOOL nativeMenu = YES;
@@ -563,6 +567,91 @@ static void watchApplications(void) {
     }
 }
 
+// spotlight's own shortcut in system settings
+static const uint32_t spotlightHotKey = 64;
+// set while bloodcast keeps spotlight's shortcut off, so it only gives back what it took
+static NSString *const spotlightRestore = @"RestoreSpotlightShortcut";
+static const uint32_t spotlightKey = 1u << 22;
+
+// SkyLight changes the running session, the preference file keeps it after logging out
+static void *skyLight(const char *name) {
+    static void *library;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ library = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY); });
+    void *found = library ? dlsym(library, name) : NULL;
+    return found ?: dlsym(RTLD_DEFAULT, name);
+}
+
+static BOOL spotlightEnabled(void) {
+    bool (*enabled)(uint32_t) = skyLight("SLSIsSymbolicHotKeyEnabled") ?: skyLight("CGSIsSymbolicHotKeyEnabled");
+    if (enabled) return enabled(spotlightHotKey);
+    NSDictionary *keys = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("AppleSymbolicHotKeys"), CFSTR("com.apple.symbolichotkeys")));
+    NSDictionary *entry = [keys isKindOfClass:NSDictionary.class] ? keys[@"64"] : nil;
+    return ![entry isKindOfClass:NSDictionary.class] || ![entry[@"enabled"] isEqual:@NO];
+}
+
+static BOOL switchSpotlight(BOOL on) {
+    CFStringRef domain = CFSTR("com.apple.symbolichotkeys"), name = CFSTR("AppleSymbolicHotKeys");
+    NSDictionary *saved = CFBridgingRelease(CFPreferencesCopyAppValue(name, domain));
+    NSMutableDictionary *keys = [saved isKindOfClass:NSDictionary.class] ? [saved mutableCopy] : [NSMutableDictionary new];
+    NSDictionary *old = keys[@"64"];
+    NSMutableDictionary *entry = [old isKindOfClass:NSDictionary.class] ? [old mutableCopy] :
+        [@{@"value": @{@"parameters": @[@32, @(kVK_Space), @(NSEventModifierFlagCommand)], @"type": @"standard"}} mutableCopy];
+    entry[@"enabled"] = @(on);
+    keys[@"64"] = entry;
+    CFPreferencesSetAppValue(name, (__bridge CFDictionaryRef)keys, domain);
+    BOOL kept = CFPreferencesAppSynchronize(domain);
+    CGError (*live)(uint32_t, bool) = skyLight("SLSSetSymbolicHotKeyEnabled") ?: skyLight("CGSSetSymbolicHotKeyEnabled");
+    BOOL applied = live && live(spotlightHotKey, on) == kCGErrorSuccess;
+    return kept || applied;
+}
+
+// give ⌘ space back to spotlight when bloodcast took it
+static void restoreSpotlight(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (![defaults boolForKey:spotlightRestore]) return;
+    switchSpotlight(YES);
+    [defaults removeObjectForKey:spotlightRestore];
+}
+
+// turn spotlight's shortcut off and say whether ⌘ space is free
+static BOOL takeSpotlight(void) {
+    if (!spotlightEnabled()) return YES;
+    if (!switchSpotlight(NO)) return NO;
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:spotlightRestore];
+    return YES;
+}
+
+// register the shortcut that opens the launcher
+// ⌘ space replaces spotlight's, otherwise ⌥ space or ⌃ ⌥ space when that's taken
+static uint32_t chooseLaunchKey(BOOL spotlight) {
+    if (hotKey) UnregisterEventHotKey(hotKey);
+    hotKey = NULL;
+    EventHotKeyID id = { 'Bcas', 1 };
+    EventTargetRef target = GetApplicationEventTarget();
+    if (spotlight && takeSpotlight() && RegisterEventHotKey(kVK_Space, cmdKey, id, target, 0, &hotKey) == noErr)
+        return 2 | spotlightKey;
+    restoreSpotlight();
+    if (RegisterEventHotKey(kVK_Space, optionKey, id, target, 0, &hotKey) == noErr) return 2;
+    if (RegisterEventHotKey(kVK_Space, optionKey | controlKey, id, target, 0, &hotKey) == noErr) return 10;
+    return 0;
+}
+
+static uint32_t currentKeys;
+
+static uint32_t registerLaunchKey(BOOL spotlight) { return currentKeys = chooseLaunchKey(spotlight); }
+
+uint32_t launchKeys(void) { return currentKeys; }
+
+uint32_t bc_launch_key(uint32_t spotlight) {
+    @autoreleasepool {
+        if (!keyHandler) return 0;
+        uint32_t keys = registerLaunchKey(spotlight != 0);
+        settingsKeysChanged(keys);
+        return keys;
+    }
+}
+
 uint32_t bc_open(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -574,15 +663,13 @@ uint32_t bc_open(void) {
         [app setup];
         watchApplications();
         EventTypeSpec type = { kEventClassKeyboard, kEventHotKeyPressed };
-        EventHotKeyID id = { 'Bcas', 1 };
         uint32_t access = AXIsProcessTrusted() ? 0 : 64;
         app.updates = startUpdater();
         if (app.updates) access |= 128;
         if (InstallApplicationEventHandler(hot, 1, &type, NULL, &keyHandler) != noErr) return 5 | access;
         uint32_t paste = CGPreflightPostEventAccess() ? 16 : 0;
-        if (RegisterEventHotKey(kVK_Space, optionKey, id, GetApplicationEventTarget(), 0, &hotKey) == noErr) return 7 | paste | access;
-        if (RegisterEventHotKey(kVK_Space, optionKey | controlKey, id, GetApplicationEventTarget(), 0, &hotKey) == noErr) return 15 | paste | access;
-        return 5 | access;
+        // spotlight keeps ⌘ space until the settings ask for it
+        return 5 | registerLaunchKey(NO) | paste | access;
     }
 }
 
@@ -653,6 +740,8 @@ void bc_close(void) {
         }
         stopSnippets();
         if (hotKey) UnregisterEventHotKey(hotKey);
+        hotKey = NULL;
+        restoreSpotlight();
         for (uint32_t slot = 1; slot <= 256; slot++) bc_bind(slot, 0, 0);
         if (keyHandler) RemoveEventHandler(keyHandler);
         [app.preferences close];
