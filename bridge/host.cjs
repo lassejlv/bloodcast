@@ -35,6 +35,7 @@ function start(command, request) {
   const child = fork(process.argv[1], ["worker"], {
     cwd: command.dir,
     stdio: ["ignore", "ignore", "ignore", "ipc"],
+    windowsHide: true,
     env,
   });
   child.send({

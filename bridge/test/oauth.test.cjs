@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const test = require("node:test");
 const createOAuth = require("../oauth.cjs");
+const { splitEntry } = require("../tokens.cjs");
 
 const options = { endpoint: "https://provider.invalid/authorize", clientId: "desktop", scope: "read" };
 
@@ -101,6 +102,25 @@ test("app sign-in uses Raycast's redirect addresses and accepts only its own ans
   await assert.rejects(client.authorizationRequest({ ...linear, extraParameters: { redirect_uri: "https://evil.example/redirect" } }));
   const short = await client.authorizationRequest({ ...linear, extraParameters: { redirect_uri: "https://raycast.com/redirect/extension" } });
   assert.equal(short.redirectURI, "https://raycast.com/redirect/extension");
+});
+
+test("long values are split over credentials that Windows can store", () => {
+  const kept = new Map();
+  const open = (id) => ({
+    getSecret: () => kept.has(id) ? Array.from(kept.get(id)) : null,
+    setSecret(bytes) { assert.ok(bytes.length <= 2560); kept.set(id, Buffer.from(bytes)); },
+    deleteCredential: () => kept.delete(id),
+  });
+  const entry = splitEntry(open, "sample");
+  assert.equal(entry.getPassword(), null);
+  for (const value of ["short", "æ".repeat(6000), "x".repeat(3000), "short again"]) {
+    entry.setPassword(value);
+    assert.equal(splitEntry(open, "sample").getPassword(), value);
+  }
+  assert.equal(kept.size, 1);
+  entry.setPassword("y".repeat(9000));
+  assert.equal(entry.deleteCredential(), true);
+  assert.equal(kept.size, 0);
 });
 
 test("saved sign-ins survive a new run, stay per extension and are erased on log out", async () => {

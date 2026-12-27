@@ -15,14 +15,16 @@ function project(t, source, manifest = {}, command = {}) {
   fs.mkdirSync(assets);
   fs.mkdirSync(state);
   fs.writeFileSync(entry, source);
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let running;
+  t.after(() => bridge.clean(dir, running));
   function worker(configure = false) {
     const child = spawn(bridge.command, bridge.worker, {
       cwd: dir,
       stdio: ["ignore", "ignore", "ignore", "ipc"],
       env: { ...process.env, NODE_ENV: "production" },
     });
-    t.after(() => child.kill());
+    running?.kill();
+    running = child;
     async function send(request) {
       const reply = once(child, "message");
       child.send(request);

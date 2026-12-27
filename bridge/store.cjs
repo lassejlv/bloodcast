@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { moveFolder } = require("./folders.cjs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const checksums = require("./store/checksums.json");
@@ -113,7 +114,7 @@ function uninstall(root, id) {
   const staging = fs.mkdtempSync(path.join(root, ".remove-"));
   const moved = path.join(staging, id);
   try {
-    fs.renameSync(target, moved);
+    moveFolder(target, moved);
     if (!managed(moved, id)) {
       if (!stat(target)) fs.renameSync(moved, target);
       throw new Error("Extension changed");

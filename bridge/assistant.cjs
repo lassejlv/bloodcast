@@ -3,7 +3,14 @@ const { spawn } = require("node:child_process");
 // Runs a command line provider the way the app does for Ask AI.
 function run({ argv, cwd, prompt }, signal) {
   return new Promise((resolve) => {
-    const child = spawn(argv[0], argv.slice(1), { cwd, stdio: ["pipe", "pipe", "ignore"], signal, killSignal: "SIGKILL" });
+    const failed = () => resolve({ error: "Couldn’t start the AI provider. Check it in Settings." });
+    let child;
+    // Windows reports a file it can't run right away instead of through the error event.
+    try {
+      child = spawn(argv[0], argv.slice(1), { cwd, stdio: ["pipe", "pipe", "ignore"], signal, killSignal: "SIGKILL", windowsHide: true });
+    } catch {
+      return failed();
+    }
     let text = "";
     child.stdout.setEncoding("utf8").on("data", (data) => {
       text += data;
@@ -11,7 +18,7 @@ function run({ argv, cwd, prompt }, signal) {
     });
     child.stdin.on("error", () => {});
     child.stdin.end(prompt);
-    child.on("error", () => resolve({ error: "Couldn’t start the AI provider. Check it in Settings." }));
+    child.on("error", failed);
     child.on("close", (code) => resolve(code === 0 && text.trim() ? { text: text.trim() } : { error: "The AI provider didn’t answer. Check it in Settings." }));
   });
 }

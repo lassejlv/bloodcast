@@ -39,7 +39,7 @@ function catalog(root) {
       for (const command of manifest.commands) {
         const name = command?.name;
         if (typeof name !== "string" || !/^[\w-][\w.-]*$/.test(name)) continue;
-        if (!["view", "no-view", process.platform === "darwin" && "menu-bar"].includes(command.mode)) continue;
+        if (!["view", "no-view", process.platform !== "linux" && "menu-bar"].includes(command.mode)) continue;
         if (commands.has(`${folder.name}/${name}`)) continue;
         const entry = release ? path.join(dir, `${name}.js`) :
           [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.jsx", "/index.js"]

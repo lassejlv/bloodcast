@@ -7,7 +7,7 @@ const { createInterface } = require("node:readline");
 const test = require("node:test");
 const bridge = require("./bridge.cjs");
 
-const mac = { skip: process.platform !== "darwin", timeout: 10000 };
+const native = { skip: process.platform === "linux", timeout: 20000 };
 
 function fixture(t, extensions) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-background-"));
@@ -21,7 +21,7 @@ function fixture(t, extensions) {
   }
   const host = spawn(bridge.command, bridge.args(root, state), { cwd: dir, stdio: ["pipe", "pipe", "inherit"] });
   const lines = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
-  t.after(() => { host.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => bridge.clean(dir, host));
   const send = (request) => host.stdin.write(`${JSON.stringify(request)}\n`);
   async function until(accept) {
     for (;;) {
@@ -58,7 +58,7 @@ const page = `
   export default ({ launchContext, arguments: args }) => <Detail markdown={"from " + launchContext?.from + " " + (args?.word ?? "")}/>;`;
 const commands = [{ name: "counter", title: "Counter", mode: "menu-bar", interval: "10m" }, { name: "page", title: "Page", mode: "view" }];
 
-test("menu bar commands describe their menu, run actions and come back after a restart", mac, async (t) => {
+test("menu bar commands describe their menu, run actions and come back after a restart", native, async (t) => {
   const { state, send, until, topic, bar } = fixture(t, { sample: { "counter.tsx": counter, "page.tsx": page, manifest: { commands } } });
   send({ op: "list" });
   assert.deepEqual((await until((reply) => reply.items)).items.map(({ mode, interval }) => [mode, interval]), [["menu-bar", 600], ["view", undefined]]);
@@ -93,7 +93,7 @@ test("menu bar commands describe their menu, run actions and come back after a r
   assert.ok(!fs.existsSync(path.join(state, "sample", "menu-bar", "counter.json")));
 });
 
-test("a menu bar command that shows nothing leaves the menu bar", mac, async (t) => {
+test("a menu bar command that shows nothing leaves the menu bar", native, async (t) => {
   const { send, topic, bar } = fixture(t, { sample: {
     "empty.tsx": "export default () => null;", manifest: { commands: [{ name: "empty", title: "Empty", mode: "menu-bar" }] },
   } });
@@ -188,8 +188,10 @@ test("extensions ask AI through the app's provider, can stop and never do it in 
       }`,
     manifest: { commands: [{ name: "ask", title: "Ask", mode: "no-view", interval: "1m" }] },
   } });
-  const tool = path.join(state, "..", "provider.sh");
-  fs.writeFileSync(tool, '#!/bin/sh\n[ "$1" = slow ] && exec sleep 20\ncat > "$1"; echo " teal "\n', { mode: 0o755 });
+  const tool = path.join(state, "..", "provider.cjs");
+  fs.writeFileSync(tool, `const [, , target] = process.argv;
+    if (target === "slow") setTimeout(() => {}, 20000);
+    else { require("node:fs").writeFileSync(target, require("node:fs").readFileSync(0)); console.log(" teal "); }`);
   const prompt = path.join(state, "..", "prompt");
   const run = async (args, config) => {
     send({ op: "run", id: "sample/ask", args });
@@ -197,16 +199,16 @@ test("extensions ask AI through the app's provider, can stop and never do it in 
     send({ op: "ai", seq, provider: "codex", cwd: path.dirname(tool), seconds: 10, ...config });
     return (await until((reply) => reply.done)).message;
   };
-  assert.equal(await run({}, { argv: [tool, prompt] }), "teal/teal/true");
+  assert.equal(await run({}, { argv: [process.execPath, tool, prompt] }), "teal/teal/true");
   assert.match(fs.readFileSync(prompt, "utf8"), /Do not use tools[^]*Name a colour$/);
   assert.equal(await run({}, { error: "Codex CLI not found." }), "Codex CLI not found.");
   assert.match(await run({}, { argv: ["/missing/tool"] }), /Couldn’t start/);
-  assert.equal(await run({ stop: "yes" }, { argv: [tool, "slow"] }), "stopped");
+  assert.equal(await run({ stop: "yes" }, { argv: [process.execPath, tool, "slow"] }), "stopped");
   send({ op: "refresh", id: "sample/ask" });
   assert.match((await topic("subtitle")).text, /^false AI isn’t available in the background/);
 });
 
-test("a command missing settings asks for them, saves and then runs", mac, async (t) => {
+test("a command missing settings asks for them, saves and then runs", native, async (t) => {
   const { send, until, topic, bar } = fixture(t, { sample: {
     "counter.tsx": counter, "show.tsx": `
       import { Detail, getPreferenceValues } from "@raycast/api";
@@ -245,7 +247,7 @@ test("only installed extension folders can be removed", { timeout: 10000 }, asyn
   assert.ok((await until((reply) => reply.items)).items.length);
 });
 
-test("selected text comes from the app, and an empty selection is an error", mac, async (t) => {
+test("selected text comes from the app, and an empty selection is an error", native, async (t) => {
   const { send, until, topic } = fixture(t, { sample: {
     "grab.ts": `
       import { getSelectedText, showHUD } from "@raycast/api";

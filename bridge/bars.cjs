@@ -23,12 +23,8 @@ function createBar(api, send, fail, { fallbackIcon, live, right }) {
     if (props.onAction && !handlers.has(key)) handlers.set(key, props.onAction);
     return {
       kind: "item", title, subtitle: text(props.subtitle), tooltip: props.tooltip, image: markup.image(props.icon),
-      shortcut: shortcut(props.shortcut), key: props.onAction ? key : undefined,
+      shortcut: markup.shortcut(props.shortcut), key: props.onAction ? key : undefined,
     };
-  }
-  function shortcut(value) {
-    const keys = value?.key ? value : value?.macOS;
-    return keys?.key ? { key: keys.key, modifiers: keys.modifiers ?? [] } : undefined;
   }
   function list(children, trail) {
     const items = [];

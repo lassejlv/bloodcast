@@ -187,7 +187,7 @@ function createMarkup(assets, theme) {
     }));
   }
 
-  return { accessories, actions, color, image, markdown, metadata };
+  return { accessories, actions, color, image, markdown, metadata, shortcut };
 }
 
 module.exports = { createMarkup, text };

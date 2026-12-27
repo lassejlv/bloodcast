@@ -35,9 +35,9 @@ function fixture(t, sources, manifest = {}) {
   let stderr = "";
   host.stderr.on("data", (chunk) => { stderr += chunk; });
   const replies = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
-  t.after(() => {
+  t.after(async () => {
     host.stdin.end();
-    fs.rmSync(dir, { recursive: true, force: true });
+    await bridge.clean(dir, host);
     assert.equal(stderr, "");
   });
   async function send(request) {

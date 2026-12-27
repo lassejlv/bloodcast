@@ -143,7 +143,7 @@ function rows(screen, assets, markup, navigation) {
     const search = [title, subtitle, ...(item.keywords ?? [])].join(" ").toLowerCase();
     if (filter && !terms.every((term) => search.includes(term))) continue;
     const actions = actionsFor(node).concat(globalActions);
-    if (item.detail && !(props.isShowingDetail && process.platform === "darwin")) {
+    if (item.detail && !(props.isShowingDetail && process.platform !== "linux")) {
       actions.push({ props: { title: "Show Details", onAction: () => navigation.push(item.detail) } });
     }
     if (section !== current || !view.sections.length) {

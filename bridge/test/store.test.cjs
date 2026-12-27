@@ -10,7 +10,7 @@ const { store } = require("../store.cjs");
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "bloodcast-store-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => bridge.clean(dir));
   const root = path.join(dir, "extensions");
   const state = path.join(dir, "state");
   const request = (op = "store", id) => store(root, { op, id });
@@ -95,7 +95,7 @@ test("unreviewed payloads fail closed and copied receipts do not transfer owners
   const { root, dir, request } = fixture(t);
   const files = path.join(dir, "bundle");
   fs.cpSync(path.resolve(__dirname, "../store"), path.join(files, "store"), { recursive: true });
-  fs.copyFileSync(path.resolve(__dirname, "../store.cjs"), path.join(files, "store.cjs"));
+  for (const file of ["store.cjs", "folders.cjs"]) fs.copyFileSync(path.resolve(__dirname, "..", file), path.join(files, file));
   const isolated = require(path.join(files, "store.cjs"));
   const source = path.join(files, "store/base64/src/encode.tsx");
   fs.appendFileSync(source, "\n");
@@ -113,22 +113,18 @@ test("unreviewed payloads fail closed and copied receipts do not transfer owners
 });
 
 test("the runtime loads all twelve installed commands; uninstall preserves UUID history", {
-  timeout: 30000, skip: !["darwin", "linux"].includes(process.platform),
+  timeout: 60000, skip: bridge.clipboard.skip,
 }, async (t) => {
   const { dir, root, state, request } = fixture(t);
   const all = request().items;
   for (const item of all) assert.ok(request("install", item.id).message);
-  const clipboard = path.join(dir, "clipboard");
-  const read = () => fs.readFileSync(clipboard, "utf8");
-  const write = (value) => fs.writeFileSync(clipboard, value);
-  for (const program of ["pbpaste", "pbcopy", "xclip"]) {
-    fs.writeFileSync(path.join(dir, program), `#!/bin/sh
-      case "$0 $*" in *pbpaste*|*-out*) cat "$TEST_CLIP";; *) cat > "$TEST_CLIP";; esac`, { mode: 0o700 });
-  }
+  const { clipboard } = bridge;
+  const read = () => clipboard.read();
+  const write = (value) => clipboard.write(value);
   const host = spawn(bridge.command, bridge.args(root, state), {
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TEST_CLIP: clipboard, WAYLAND_DISPLAY: "" },
+    env: { ...process.env, ...clipboard.env(dir) },
   });
-  t.after(() => host.stdin.end());
+  t.after(() => bridge.clean(dir, host));
   const lines = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
   async function send(command, ready = () => true) {
     host.stdin.write(`${JSON.stringify(command)}\n`);

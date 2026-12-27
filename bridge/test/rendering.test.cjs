@@ -23,7 +23,7 @@ function command(t, source, context = {}, files = {}) {
   const child = spawn(bridge.command, bridge.worker, {
     cwd: dir, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, NODE_ENV: "production" },
   });
-  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => bridge.clean(dir, child));
   const next = async () => {
     const [reply] = await once(child, "message");
     return { ...reply, view: reply.view && JSON.parse(reply.view) };

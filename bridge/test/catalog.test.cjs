@@ -9,13 +9,12 @@ const { createInterface } = require("node:readline");
 const { store } = require("../store.cjs");
 
 test("installed calculators, converters and reference commands run offline", {
-  timeout: 30000, skip: !["darwin", "linux"].includes(process.platform),
+  timeout: 60000, skip: bridge.clipboard.skip,
 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "bloodcast-catalog-"));
   const root = path.join(dir, "extensions");
   const state = path.join(dir, "state");
-  const clipboard = path.join(dir, "clipboard");
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { clipboard } = bridge;
   for (const id of [
     "climbing-grade-converter", "code-review-emojis", "decimal-2-time", "dice-and-coin",
     "json-format", "list-randomizer", "percentage-calculator", "playback-duration-calculator",
@@ -24,14 +23,10 @@ test("installed calculators, converters and reference commands run offline", {
     const result = store(root, { op: "install", id });
     assert.ok(result.items.some((item) => item.id === id && item.managed), `${id}: ${result.error}`);
   }
-  for (const program of ["pbpaste", "pbcopy", "xclip"]) {
-    fs.writeFileSync(path.join(dir, program), `#!/bin/sh
-      case "$0 $*" in *pbpaste*|*-out*) cat "$TEST_CLIP";; *) cat > "$TEST_CLIP";; esac`, { mode: 0o700 });
-  }
   const host = spawn(bridge.command, bridge.args(root, state), {
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TEST_CLIP: clipboard, WAYLAND_DISPLAY: "" },
+    env: { ...process.env, ...clipboard.env(dir) },
   });
-  t.after(() => host.stdin.end());
+  t.after(() => bridge.clean(dir, host));
   const lines = createInterface({ input: host.stdout })[Symbol.asyncIterator]();
   async function send(command, ready = () => true) {
     host.stdin.write(`${JSON.stringify(command)}\n`);
@@ -49,8 +44,8 @@ test("installed calculators, converters and reference commands run offline", {
     return send({ op: "run", id, args }, ready);
   }
   const search = (text) => send({ op: "search", text });
-  const read = () => fs.readFileSync(clipboard, "utf8");
-  const write = (text) => fs.writeFileSync(clipboard, text);
+  const read = () => clipboard.read();
+  const write = (text) => clipboard.write(text);
   async function copy(expected, index = 0, action = 0) {
     write("pending");
     await send({ op: "action", index, action }, (result) => result.done);
