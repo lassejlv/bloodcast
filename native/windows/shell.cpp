@@ -387,6 +387,23 @@ static bool systemCommand(const std::string &name) {
     return false;
 }
 
+extern "C" void bc_extensions(const uint8_t *data, size_t len) {
+    Json list = JsonReader(data, len).read();
+    panel_clear_managed();
+    if (list.kind == Json::Array) {
+        for (auto &entry : list.items) {
+            std::wstring title = entry[L"title"].text;
+            panel_add_managed(entry[L"id"].text.c_str(), title.c_str(), entry[L"on"] ? TRUE : FALSE);
+            for (auto &command : entry[L"commands"].items) {
+                std::wstring name = L"    " + command[L"title"].text;
+                if (command[L"note"].text.size()) name += L"  ·  " + command[L"note"].text;
+                panel_add_managed(command[L"id"].text.c_str(), name.c_str(), command[L"on"] && entry[L"on"] ? TRUE : FALSE);
+            }
+        }
+    }
+    panel_extensions();
+}
+
 // Work that runs in a process of its own, as `bloodcast --helper <name>`.
 // Returns how it went in the low byte and the length of what it wrote above.
 extern "C" uint32_t bc_helper(const uint8_t *name, size_t nlen, const uint8_t *input, size_t len, uint8_t *output, size_t cap) {

@@ -43,6 +43,10 @@ void panel_hold(BOOL on);
 wchar_t *panel_asset(const wchar_t *file);
 BOOL panel_clipboard(void);
 void panel_clipboard_seen(void);
+// Refreshes the installed-extension list in Settings.
+void panel_extensions(void);
+void panel_clear_managed(void);
+void panel_add_managed(const wchar_t *id, const wchar_t *title, BOOL on);
 // Blood joins paths with slashes. Windows file and icon functions want backslashes.
 static inline void native_slashes(wchar_t *path) {
     if (!path || wcsstr(path, L"://")) return;

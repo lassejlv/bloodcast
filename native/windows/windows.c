@@ -1125,9 +1125,43 @@ fail:
     return 0;
 }
 
-void bc_extensions(const uint8_t *data, size_t len) {
-    (void)data;
-    (void)len;
+#define MAX_MANAGED 256
+static struct { wchar_t id[128], title[160]; BOOL on; } managed[MAX_MANAGED];
+static unsigned managedCount;
+
+void panel_clear_managed(void) { managedCount = 0; }
+
+void panel_add_managed(const wchar_t *id, const wchar_t *title, BOOL on) {
+    if (managedCount >= MAX_MANAGED || !id || !title) return;
+    wcsncpy_s(managed[managedCount].id, ARRAYSIZE(managed[managedCount].id), id, _TRUNCATE);
+    wcsncpy_s(managed[managedCount].title, ARRAYSIZE(managed[managedCount].title), title, _TRUNCATE);
+    managed[managedCount].on = on;
+    managedCount++;
+}
+
+void panel_extensions(void) {
+    HWND list = ui.dialog ? GetDlgItem(ui.dialog, 60) : NULL;
+    if (!list) return;
+    int selected = (int)SendMessageW(list, LB_GETCURSEL, 0, 0);
+    SendMessageW(list, LB_RESETCONTENT, 0, 0);
+    if (!managedCount) SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)L"No extensions yet");
+    for (unsigned i = 0; i < managedCount; ++i) {
+        wchar_t line[200];
+        swprintf(line, ARRAYSIZE(line), L"%s%s", managed[i].title, managed[i].on ? L"" : L"  ·  Off");
+        SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)line);
+    }
+    if (selected >= 0 && (unsigned)selected < managedCount) SendMessageW(list, LB_SETCURSEL, selected, 0);
+}
+
+static void manageSelected(UINT action) {
+    HWND list = GetDlgItem(ui.dialog, 60);
+    int selected = list ? (int)SendMessageW(list, LB_GETCURSEL, 0, 0) : -1;
+    if (selected < 0 || (unsigned)selected >= managedCount) return;
+    const wchar_t *verb = action == 61 ? (managed[selected].on ? L"disable" : L"enable") :
+                          action == 62 ? L"configure" : action == 63 ? L"reveal" : L"uninstall";
+    wchar_t text[160];
+    swprintf(text, ARRAYSIZE(text), L"%s\t%s", verb, managed[selected].id);
+    panel_emit_text(51, text);
 }
 
 void bc_front(void) {
@@ -1537,12 +1571,13 @@ static INT_PTR CALLBACK dialogProc(HWND dialog, UINT msg, WPARAM w, LPARAM l) {
     } else if (HIWORD(w) == BN_CLICKED) {
         if (id == 17 || id == 18 || id == 39 || id == 46) emit(id | ((IsDlgButtonChecked(dialog, id) == BST_CHECKED) << 8));
         if (id == 19 || id == 20) emit(id);
+        if (id >= 61 && id <= 64) manageSelected(id);
     }
     return TRUE;
 }
 
 static HWND setting(int id, const wchar_t *text, DWORD style, int x, int y, int width, int height) {
-    const wchar_t *type = !id ? L"STATIC" : (id == 16 || (id >= 41 && id <= 45)) ? L"COMBOBOX" : L"BUTTON";
+    const wchar_t *type = !id ? L"STATIC" : id == 60 ? L"LISTBOX" : (id == 16 || (id >= 41 && id <= 45)) ? L"COMBOBOX" : L"BUTTON";
     HWND control = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | (id ? WS_TABSTOP : 0) | style,
                                     px(x), px(y), px(width), px(height), ui.dialog, (HMENU)(INT_PTR)id,
                                     GetModuleHandleW(NULL), NULL);
@@ -1635,7 +1670,7 @@ static void effortControl(int id, const wchar_t *title, int y, uint32_t index) {
 void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags,
                  const uint8_t *codex, size_t clen, const uint8_t *claude, size_t alen) {
     int glassRow = (flags & 4) ? 32 : 0, offset = glassRow + 48;
-    if (!newDialog(L"Bloodcast Settings", 400, 412 + offset, 21)) return;
+    if (!newDialog(L"Bloodcast Settings", 400, 620 + offset, 21)) return;
     preferences(18, light, history, flags, glassRow != 0);
     if (glassRow) CheckDlgButton(ui.dialog, 18, glass ? BST_CHECKED : BST_UNCHECKED);
     setting(46, L"Compact mode", BS_AUTOCHECKBOX, 22, 109 + offset, 356, 22);
@@ -1656,6 +1691,14 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
             SS_RIGHT, 214, 113 + offset, 164, 22);
     setting(19, L"Open extensions folder", BS_PUSHBUTTON, 22, 148 + offset, 175, 30);
     setting(20, L"Refresh commands", BS_PUSHBUTTON, 205, 148 + offset, 173, 30);
+    setting(0, L"Installed extensions", 0, 22, 190 + offset, 356, 20);
+    HWND list = setting(60, L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER, 22, 212 + offset, 356, 110);
+    darken(list, L"DarkMode_Explorer");
+    setting(61, L"Enable or Disable", BS_PUSHBUTTON, 22, 330 + offset, 175, 28);
+    setting(62, L"Configure", BS_PUSHBUTTON, 205, 330 + offset, 173, 28);
+    setting(63, L"Show Folder", BS_PUSHBUTTON, 22, 364 + offset, 175, 28);
+    setting(64, L"Uninstall", BS_PUSHBUTTON, 205, 364 + offset, 173, 28);
+    panel_extensions();
     present(GetDlgItem(ui.dialog, 16));
 }
 
@@ -2039,7 +2082,7 @@ uint32_t bc_poll(uint32_t wait_ms, uint8_t *text, size_t capacity) {
     ui.first = event->next;
     if (!ui.first) ui.last = NULL;
     uint32_t result = event->code;
-    if (result == 1 || result == 22 || result == 42 || result == 43 || result == 47 || result == 49 || result == 50) result |= utf8(event->text, lstrlenW(event->text), text, capacity) << 8;
+    if (result == 1 || result == 22 || result == 42 || result == 43 || result == 47 || result == 49 || result == 50 || result == 51) result |= utf8(event->text, lstrlenW(event->text), text, capacity) << 8;
     free(event);
     return result;
 }
