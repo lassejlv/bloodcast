@@ -7,7 +7,7 @@ rm -rf "$app"
 cargo build --release --locked
 mkdir -p "$bin/icons" "$bin/bridge" "$app/Contents/MacOS"
 cp target/release/bloodcast "$app/Contents/MacOS/Bloodcast"
-swiftc -target arm64-apple-macos15 -parse-as-library -O native/macos/Assistant.swift -o "$app/Contents/MacOS/Assistant"
+swiftc -target arm64-apple-macos27.0 -parse-as-library -O native/macos/Assistant.swift -o "$app/Contents/MacOS/Assistant"
 codesign --force --sign - "$app/Contents/MacOS/Assistant"
 cp icons/*.png "$bin/icons/"
 cp -R data "$bin/"
