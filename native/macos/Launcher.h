@@ -129,6 +129,7 @@ void showSkeleton(BOOL loading);
 void showUpdateBadge(void);
 BOOL startUpdater(void);
 uint32_t bc_update(void);
+void settingsKeysChanged(uint32_t keys);
 void dissolve(NSView *view, CGFloat band);
 extern const int64_t snippetMarker;
 NSString *snippetMatch(NSString *text, BOOL start, NSDictionary<NSString *, NSString *> *table);

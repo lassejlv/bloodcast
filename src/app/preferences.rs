@@ -16,6 +16,7 @@ use crate::features::history::{clear_vault, toggle_vault};
 /// Packs the AI settings for the native window. Bits 9–11 hold the provider menu index, bits
 /// 12–13 report CLI discovery and bits 14–16 and 17–19 hold the Codex and Claude Code effort
 /// menu indices. Bit 20 is compact mode and bit 21 is expanding snippets in other apps.
+/// Bit 23 asks for `⌘ Space` instead of Spotlight, and the capabilities' bit 22 says it's ours.
 pub(crate) fn ai_settings_flags(s: &State) -> u32 {
     let preferred = default_provider(&s.settings);
     let provider = providers()
@@ -34,6 +35,21 @@ pub(crate) fn ai_settings_flags(s: &State) -> u32 {
         | (effort_index(&s.settings.claude_effort) << 17)
         | (flag(s.settings.compact) << 20)
         | (flag(s.settings.expand_snippets) << 21)
+        | (flag(s.settings.replace_spotlight) << 23)
+}
+
+/// register the launcher shortcut the settings ask for
+///
+/// @param s app state, whose capabilities learn the shortcut it got
+pub(crate) fn register_launch_key(s: &mut State) {
+    #[cfg(target_os = "macos")]
+    {
+        // ⌥ Space, ⌃ ⌥ Space and ⌘ Space
+        const LAUNCH_KEYS: u32 = 2 | 8 | 1 << 22;
+        let keys = native::launch_key(flag(s.settings.replace_spotlight));
+        s.capabilities = (s.capabilities & !LAUNCH_KEYS) | keys;
+    }
+    s.hotkey = s.capabilities & 2 != 0;
 }
 
 pub(crate) fn select_provider(s: &mut State, index: u64) {
@@ -164,6 +180,10 @@ pub(crate) fn update_preference(s: &mut State, code: u32, value: bool) {
         52 => {
             s.settings.expand_snippets = value;
             s.snippets_changed = true;
+        }
+        54 => {
+            s.settings.replace_spotlight = value;
+            register_launch_key(s);
         }
         _ => {}
     }

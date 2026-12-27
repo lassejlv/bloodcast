@@ -61,7 +61,7 @@ pub(crate) fn handle(s: &mut State, event: u32, text: &[u8]) {
         welcome_event(s, kind, index);
         return;
     }
-    if matches!(kind, 16..=21 | 39 | 41..=46 | 51 | 52) {
+    if matches!(kind, 16..=21 | 39 | 41..=46 | 51 | 52 | 54) {
         settings_event(s, kind, index, text);
         return;
     }
@@ -388,7 +388,7 @@ fn open_menu(s: &State, filter: bool) {
 /// its events count in any window.
 pub(crate) fn settings_event(s: &mut State, kind: u32, index: u64, text: &[u8]) {
     match kind {
-        16..=18 | 46 | 52 => update_preference(s, kind, index == 1),
+        16..=18 | 46 | 52 | 54 => update_preference(s, kind, index == 1),
         19 => {
             if !open_path(&path_in(&s.data, "extensions"), false, false) {
                 toast(s, Tone::Failure, "Couldn’t open extensions folder");
