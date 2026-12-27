@@ -65,7 +65,7 @@ fn file(id: &str, title: &str) -> Row {
     }
 }
 
-fn hit(path: &str, folder: bool, score: u64) -> FileHit {
+fn hit(path: &str, folder: bool, score: i32) -> FileHit {
     FileHit {
         path: path.into(),
         folder,
@@ -213,7 +213,6 @@ fn large_folders_keep_the_best_200_matches_and_respect_file_filters() {
     refresh(&mut s);
     assert_eq!(s.rows.len(), 200);
     assert_eq!(s.rows[0].id, "folder");
-    assert_eq!(s.rows[1].priority, 700);
     assert_eq!(s.rows[1].group, "This Folder");
     s.filter = 1;
     refresh(&mut s);

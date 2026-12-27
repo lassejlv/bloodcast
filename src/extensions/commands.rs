@@ -1,12 +1,14 @@
 //! Starting an extension command and collecting its arguments.
 
+use std::cmp::Reverse;
+
 use crate::app::navigation::refresh;
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, toast};
 use crate::extensions::background::turn_on;
 use crate::extensions::protocol::{ExtensionView, encode};
 use crate::search::catalog::{Argument, Row};
-use crate::search::ranking::lower;
+use crate::search::matching::Matcher;
 
 /// Shows the empty page of a command that is starting.
 pub(crate) fn open_page(s: &mut State) {
@@ -37,12 +39,18 @@ pub(crate) fn start_command(s: &mut State) {
 
 /// The options of a dropdown input. An optional one can be skipped.
 pub(crate) fn choice_rows(field: &Argument, query: &str) -> Vec<Row> {
-    let wanted = lower(query.trim_ascii());
-    let mut rows: Vec<Row> = field
+    let matcher = Matcher::new(query);
+    let titles: Vec<&str> = field.choices.iter().map(|c| c.title.as_str()).collect();
+    let mut found: Vec<_> = field
         .choices
         .iter()
-        .filter(|choice| lower(&choice.title).contains(&wanted))
-        .map(|choice| Row {
+        .zip(matcher.find_all(&titles, false))
+        .filter_map(|(choice, found)| Some((choice, found?.score)))
+        .collect();
+    found.sort_by_key(|&(_, score)| Reverse(score));
+    let mut rows: Vec<Row> = found
+        .into_iter()
+        .map(|(choice, _)| Row {
             id: choice.value.clone(),
             title: choice.title.clone(),
             icon: "list".to_owned(),
@@ -51,7 +59,7 @@ pub(crate) fn choice_rows(field: &Argument, query: &str) -> Vec<Row> {
             ..Row::default()
         })
         .collect();
-    if !field.required && wanted.is_empty() {
+    if !field.required && matcher.is_empty() {
         rows.push(Row {
             title: "Skip".to_owned(),
             icon: "arrow-right".to_owned(),

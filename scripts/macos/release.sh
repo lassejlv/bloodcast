@@ -74,6 +74,7 @@ find "$app/Contents/Frameworks" -type f -print0 | while IFS= read -r -d '' file;
     if lipo -archs "$file" 2>/dev/null | grep -q x86_64; then lipo "$file" -thin arm64 -output "$file.arm64" && mv "$file.arm64" "$file"; fi
 done
 cp "$work/sparkle/LICENSE" "$app/Contents/Resources/licenses/Sparkle.txt"
+cp src/search/fsearch/LICENSE "$app/Contents/Resources/licenses/fsearch.txt"
 ./scripts/macos/sign.sh "$app"
 
 mkdir "$work/dmg"

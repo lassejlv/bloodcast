@@ -56,7 +56,11 @@ mod search {
     pub(crate) mod catalog;
     pub(crate) mod files;
     pub(crate) mod folders;
+    // Kept as upstream formats it, so the two can be compared.
+    #[rustfmt::skip]
+    mod fsearch;
     pub(crate) mod index;
+    pub(crate) mod matching;
     pub(crate) mod ranking;
 }
 
@@ -93,6 +97,9 @@ mod library_tests;
 #[cfg(test)]
 #[path = "../tests/loading_tests.rs"]
 mod loading_tests;
+#[cfg(test)]
+#[path = "../tests/matching_tests.rs"]
+mod matching_tests;
 #[cfg(test)]
 #[path = "../tests/questions_tests.rs"]
 mod questions_tests;

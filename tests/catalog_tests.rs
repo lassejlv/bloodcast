@@ -3,7 +3,8 @@ use crate::app::navigation::refresh;
 use crate::app::state::State;
 use crate::search::applications::desktop_entry;
 use crate::search::catalog::{Kind, Row, Settings, builtins};
-use crate::search::ranking::{rank, remember, score};
+use crate::search::matching::{Matcher, Typos};
+use crate::search::ranking::{rank, remember};
 
 #[test]
 fn favorites_lead_suggestions_but_not_exact_matches() {
@@ -18,7 +19,7 @@ fn favorites_lead_suggestions_but_not_exact_matches() {
         "calculator"
     );
     assert_eq!(rank(&catalog, "clph", &settings, true)[0].id, "clipboard");
-    assert!(score("Sønderborg", "sø") > 0);
+    assert!(Matcher::new("sø").find("Sønderborg", Typos::Few).is_some());
 }
 
 #[test]
@@ -69,8 +70,14 @@ fn home_search_adds_one_answer_or_url_and_keeps_fallbacks_last() {
 
 #[test]
 fn ranking_preserves_word_boundaries_aliases_and_hotkey_labels() {
-    assert_eq!(score("AlphaBeta Beta", "beta"), 700);
-    assert_eq!(score("AlphaBeta", "beta"), 600);
+    let score = |title| {
+        let found = Matcher::new("beta").find(title, Typos::Few);
+        found.expect("the title has the word").score
+    };
+    assert!(score("Beta") > score("Beta Alpha"));
+    assert!(score("Beta Alpha") > score("Alpha Beta"));
+    assert!(score("Alpha Beta") > score("AlphaBeta"));
+    assert!(score("AlphaBeta") > score("Alphabeta"));
     let entries = [
         Row {
             id: "editor".into(),
