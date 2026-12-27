@@ -1,5 +1,5 @@
 [env]
 # The oldest macOS the app supports, as in native/macos/Info.plist.
-MACOSX_DEPLOYMENT_TARGET = "27.0"
+MACOSX_DEPLOYMENT_TARGET = "26.0"
 # `cargo run` finds icons, data and the bridge here. The program looks next to itself otherwise.
 BLOODCAST_ASSETS = { value = "", relative = true }

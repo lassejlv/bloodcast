@@ -6,7 +6,7 @@ If you have [just](https://just.systems), run `just` to see shortcuts for everyt
 
 ## macOS
 
-Bloodcast requires an Apple silicon Mac running macOS 27 or newer. To build it, install the Xcode 27 command line tools or newer.
+Bloodcast requires an Apple silicon Mac running macOS 26 or newer. To build it, install the Xcode 27 command line tools or newer.
 
 ```sh
 ./mac-app
@@ -64,7 +64,7 @@ On macOS, extensions and Apple Intelligence need two helpers next to the program
 ```sh
 cargo build
 bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile target/debug/Bridge
-swiftc -target arm64-apple-macos27.0 -parse-as-library -O native/macos/Assistant.swift -o target/debug/Assistant
+swiftc -target arm64-apple-macos26.0 -parse-as-library -O native/macos/Assistant.swift -o target/debug/Assistant
 ```
 
 ## Tests
