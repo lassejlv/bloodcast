@@ -123,7 +123,7 @@ static void paint() {
     target->BeginDraw();
     target->Clear(look.light ? colorOf(RGB(250, 250, 250)) : colorOf(RGB(32, 32, 32)));
     target->CreateSolidColorBrush(ink(0.14f), &brush);
-    target->DrawRectangle(box(0.5f, 0.5f, width - 1, tall - 1), brush.Get(), 1);
+    target->DrawRoundedRectangle({box(0.5f, 0.5f, width - 1, tall - 1), 12, 12}, brush.Get(), 1);
     target->PushAxisAlignedClip(box(0, Edge, width, visible), D2D1_ANTIALIAS_MODE_ALIASED);
     if (lines.empty()) {
         auto layout = textLayout(L"No Results", 13, 400, width);
@@ -280,6 +280,7 @@ static void place(HWND anchor) {
     int w = px(width), h = px(height), x = std::max<int>(monitor.rcWork.left, rect.right - w), y = searchable ? rect.top - h - px(8) : rect.bottom + px(6);
     y = std::max<int>(monitor.rcWork.top, std::min<int>(y, monitor.rcWork.bottom - h));
     SetWindowPos(window, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    panel_round(window, px(12));
     if (target) target->Resize(D2D1::SizeU(w, h));
 }
 

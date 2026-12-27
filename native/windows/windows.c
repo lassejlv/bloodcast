@@ -422,6 +422,23 @@ static void rounded(HDC dc, RECT r, COLORREF color, int radius) {
     RoundRect(dc, r.left, r.top, r.right + 1, r.bottom + 1, px(radius * 2), px(radius * 2));
 }
 
+void panel_round(HWND window, int radius) {
+    RECT r;
+    if (!window || !GetClientRect(window, &r)) return;
+    int corner = radius * 2;
+    SetWindowRgn(window, CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, corner, corner), TRUE);
+}
+
+static void strokeRound(HDC dc, RECT r, COLORREF color, int radius) {
+    HPEN pen = CreatePen(PS_SOLID, 1, color);
+    HGDIOBJ oldPen = SelectObject(dc, pen);
+    HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, radius * 2, radius * 2);
+    SelectObject(dc, oldBrush);
+    SelectObject(dc, oldPen);
+    DeleteObject(pen);
+}
+
 // Extensions bring pictures of their own. Everything else shows the icon Windows has for it.
 static BOOL isPicture(const wchar_t *path) {
     const wchar_t *dot = wcsrchr(path, L'.');
@@ -565,8 +582,10 @@ static void drawControl(HDC dc, RECT r, HWND control, UINT state) {
         label(dc, r, ui.fine, ui.muted, text, DT_LEFT);
         return;
     }
-    if (state & (ODS_SELECTED | ODS_HOTLIGHT))
-        rounded(dc, r, state & ODS_SELECTED ? ui.selection : ui.quiet, 6);
+    BOOL pill = control == ui.filter || control == ui.primary || control == ui.actions;
+    if (pill || state & (ODS_SELECTED | ODS_HOTLIGHT))
+        rounded(dc, r, state & ODS_SELECTED ? ui.selection : ui.quiet, pill ? 12 : 6);
+    if (pill) strokeRound(dc, r, ui.muted, px(12));
     if (control == ui.brand || (control == ui.back && ui.arrow)) {
         int n = px(20);
         drawBitmap(dc, control == ui.brand ? ui.mark : ui.arrow,
@@ -764,6 +783,7 @@ static LRESULT CALLBACK toastProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     if (!buffer) dc = target;
     int saved = SaveDC(dc);
     FillRect(dc, &r, ui.paper);
+    strokeRound(dc, r, ui.selection, (r.bottom - r.top) / 2);
     SetBkMode(dc, TRANSPARENT);
     r.left += px(16);
     if (ui.toastTone) {
@@ -810,6 +830,7 @@ static void placeToast(int width, int height) {
         y = min(panel.bottom + px(ToastGap), area.bottom - height - px(ToastGap));
     }
     SetWindowPos(ui.toast, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE);
+    panel_round(ui.toast, height / 2);
 }
 
 static void moveToast(void) {
@@ -914,6 +935,7 @@ static LRESULT CALLBACK panelProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
             r.top = px(Header);
             FillRect((HDC)w, &r, GetStockObject(BLACK_BRUSH));
         }
+        strokeRound((HDC)w, r, ui.muted, px(PanelRadius));
         if (ui.loading) drawSkeleton((HDC)w);
         if (ui.split) {
             RECT divider = {px(Split), px(Header), px(Split) + 1, px(Height - Footer)};
@@ -1047,7 +1069,7 @@ uint32_t bc_open(void) {
     ui.com = SUCCEEDED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED));
     CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&ui.wic);
     BufferedPaintInit();
-    WNDCLASSW wc = {.lpfnWndProc = panelProc, .hInstance = GetModuleHandleW(NULL),
+    WNDCLASSW wc = {.style = CS_DROPSHADOW, .lpfnWndProc = panelProc, .hInstance = GetModuleHandleW(NULL),
                     .hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512)), .lpszClassName = panelClass};
     if (!RegisterClassW(&wc)) goto fail;
     ui.window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, panelClass, L"Bloodcast",
@@ -1068,6 +1090,7 @@ uint32_t bc_open(void) {
     BOOL noMotion = TRUE;
     DwmSetWindowAttribute(ui.window, CornerPreference, &round, sizeof round);
     DwmSetWindowAttribute(ui.toast, CornerPreference, &round, sizeof round);
+    panel_round(ui.window, px(PanelRadius));
     DwmSetWindowAttribute(ui.window, DWMWA_TRANSITIONS_FORCEDISABLED, &noMotion, sizeof noMotion);
     int material;
     ui.supportsGlass = DwmGetWindowAttribute(ui.window, BackdropType, &material, sizeof material) == S_OK;
@@ -1182,6 +1205,7 @@ void bc_compact(uint32_t on) {
     ui.compact = !!on;
     if (ui.glass) backdrop(TRUE);
     SetWindowPos(ui.window, NULL, 0, 0, px(Width), px(panelHeight()), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    panel_round(ui.window, px(PanelRadius));
     moveToast();
 }
 
@@ -1202,6 +1226,7 @@ void bc_show(uint32_t visible) {
     int x = r.left + (r.right - r.left - px(Width)) / 2;
     int y = r.top + max(0, MulDiv(r.bottom - r.top, 38, 100) - px(Height) / 2);
     SetWindowPos(ui.window, HWND_TOPMOST, x, y, px(Width), px(panelHeight()), SWP_SHOWWINDOW);
+    panel_round(ui.window, px(PanelRadius));
     moveToast();
     if (!SetForegroundWindow(ui.window) || GetForegroundWindow() != ui.window) {
         // Windows keeps programs that didn't get the last input in the background. An empty one counts, too.

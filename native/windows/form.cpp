@@ -232,10 +232,34 @@ static LRESULT CALLBACK hintProc(HWND edit, UINT msg, WPARAM w, LPARAM l, UINT_P
     return result;
 }
 
+static LRESULT CALLBACK fieldProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    if (msg == WM_SIZE || msg == WM_SHOWWINDOW) panel_round(hwnd, px(8));
+    LRESULT result = DefSubclassProc(hwnd, msg, w, l);
+    if (msg == WM_PAINT || msg == WM_NCPAINT) {
+        HDC dc = GetWindowDC(hwnd);
+        RECT r;
+        GetWindowRect(hwnd, &r);
+        OffsetRect(&r, -r.left, -r.top);
+        HPEN pen = CreatePen(PS_SOLID, 1, panel_look().muted);
+        HGDIOBJ oldPen = SelectObject(dc, pen);
+        HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, px(16), px(16));
+        SelectObject(dc, oldBrush);
+        SelectObject(dc, oldPen);
+        DeleteObject(pen);
+        ReleaseDC(hwnd, dc);
+    }
+    return result;
+}
+
 static HWND add(const wchar_t *type, const std::wstring &text, DWORD style, DWORD extended, int x, int y, int w, int h, HFONT font) {
     HWND control = CreateWindowExW(extended, type, text.c_str(), WS_CHILD | WS_VISIBLE | style, px(x), y, px(w), h, panel,
                                    nullptr, GetModuleHandleW(nullptr), nullptr);
     SendMessageW(control, WM_SETFONT, (WPARAM)font, FALSE);
+    if (!wcscmp(type, L"EDIT") || !wcscmp(type, L"COMBOBOX") || !wcscmp(type, DATETIMEPICK_CLASSW) || (!wcscmp(type, L"BUTTON") && (style & BS_TYPEMASK) == BS_PUSHBUTTON)) {
+        SetWindowSubclass(control, fieldProc, 3, 0);
+        panel_round(control, px(8));
+    }
     return control;
 }
 
@@ -289,7 +313,7 @@ static LRESULT CALLBACK dateProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l, UINT_P
         HPEN pen = CreatePen(PS_SOLID, 1, look.muted);
         HGDIOBJ oldPen = SelectObject(dc, pen);
         HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-        Rectangle(dc, r.left, r.top, r.right, r.bottom);
+        RoundRect(dc, r.left, r.top, r.right, r.bottom, px(16), px(16));
         SelectObject(dc, oldBrush);
         SelectObject(dc, oldPen);
         DeleteObject(pen);
@@ -326,7 +350,7 @@ static HWND build(const Json &about, const std::wstring &type, int y, int *tall,
     HWND control;
     if (type == L"area") {
         *tall = px(92);
-        control = add(L"EDIT", L"", stop | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_BORDER, 0, ControlLeft, y, ControlWidth, *tall, look.body);
+        control = add(L"EDIT", L"", stop | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, 0, ControlLeft, y, ControlWidth, *tall, look.body);
         SendMessageW(control, EM_SETLIMITTEXT, 1048576, 0);
         SetWindowSubclass(control, hintProc, 1, index);
         darken(control, L"DarkMode_Explorer");
@@ -365,7 +389,7 @@ static HWND build(const Json &about, const std::wstring &type, int y, int *tall,
         control = add(L"BUTTON", L"Choose…", stop | BS_PUSHBUTTON | BS_NOTIFY, 0, ControlLeft, y, 88, *tall, look.body);
         darken(control, L"DarkMode_Explorer");
     } else {
-        control = add(L"EDIT", L"", stop | ES_AUTOHSCROLL | (type == L"password" ? ES_PASSWORD : 0), WS_EX_CLIENTEDGE, ControlLeft, y, ControlWidth, *tall, look.body);
+        control = add(L"EDIT", L"", stop | ES_AUTOHSCROLL | (type == L"password" ? ES_PASSWORD : 0), 0, ControlLeft, y, ControlWidth, *tall, look.body);
         SendMessageW(control, EM_SETCUEBANNER, TRUE, (LPARAM)about[L"placeholder"].text.c_str());
         darken(control, L"DarkMode_CFD");
     }
@@ -425,7 +449,11 @@ static void layout(bool keep) {
     }
     filling = false;
     height = y + px(8);
-    for (auto &field : controls) fill(field, fieldOf(field.name));
+    for (auto &field : controls) {
+        fill(field, fieldOf(field.name));
+        panel_round(field.control, px(8));
+        InvalidateRect(field.control, nullptr, TRUE);
+    }
     scrollTo(0);
     if (controls.empty()) { SetFocus(panel); return; }
     const Field *target = &controls[0];

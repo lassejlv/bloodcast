@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 // Sizes at 96 DPI.
-enum { PanelWidth = 704, PanelHeight = 470, PanelHeader = 50, PanelFooter = 34, PanelBody = PanelHeight - PanelHeader - PanelFooter };
+enum { PanelWidth = 704, PanelHeight = 470, PanelHeader = 50, PanelFooter = 34, PanelBody = PanelHeight - PanelHeader - PanelFooter, PanelRadius = 26 };
 
 typedef struct {
     HWND window, query;
@@ -43,6 +43,8 @@ void panel_hold(BOOL on);
 wchar_t *panel_asset(const wchar_t *file);
 BOOL panel_clipboard(void);
 void panel_clipboard_seen(void);
+// Clips a popup to a rounded rectangle. Radius is in device pixels.
+void panel_round(HWND window, int radius);
 // Refreshes the installed-extension list in Settings.
 void panel_extensions(void);
 void panel_clear_managed(void);
