@@ -5,7 +5,8 @@ use crate::app::jobs::now_ns;
 use crate::app::native::{self, draws_pages, flag, path_in};
 use crate::app::navigation::{back, dismiss, navigate, refresh, step};
 use crate::app::preferences::{
-    leave_settings, select_provider, show_panel, show_settings, update_preference, use_extensions,
+    leave_settings, menu_bar_event, select_provider, show_panel, show_settings, update_preference,
+    use_extensions,
 };
 use crate::app::state::{Page, State, Window};
 use crate::app::toasts::{Tone, toast};
@@ -47,6 +48,10 @@ pub(crate) fn handle(s: &mut State, event: u32, text: &[u8]) {
         expand_snippet(s, content);
         return;
     }
+    if kind == 55 {
+        menu_bar_event(s, index);
+        return;
+    }
     if kind == 9 && s.window != Window::Panel {
         // The launcher opens next to Settings on a Mac. An unsaved note or an open dialog comes
         // forward instead.
@@ -61,7 +66,7 @@ pub(crate) fn handle(s: &mut State, event: u32, text: &[u8]) {
         welcome_event(s, kind, index);
         return;
     }
-    if matches!(kind, 16..=21 | 39 | 41..=46 | 51 | 52 | 54) {
+    if matches!(kind, 16..=21 | 39 | 41..=46 | 51 | 52 | 54 | 56) {
         settings_event(s, kind, index, text);
         return;
     }
@@ -388,7 +393,7 @@ fn open_menu(s: &State, filter: bool) {
 /// its events count in any window.
 pub(crate) fn settings_event(s: &mut State, kind: u32, index: u64, text: &[u8]) {
     match kind {
-        16..=18 | 46 | 52 | 54 => update_preference(s, kind, index == 1),
+        16..=18 | 46 | 52 | 54 | 56 => update_preference(s, kind, index == 1),
         19 => {
             if !open_path(&path_in(&s.data, "extensions"), false, false) {
                 toast(s, Tone::Failure, "Couldn’t open extensions folder");

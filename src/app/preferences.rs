@@ -36,6 +36,32 @@ pub(crate) fn ai_settings_flags(s: &State) -> u32 {
         | (flag(s.settings.compact) << 20)
         | (flag(s.settings.expand_snippets) << 21)
         | (flag(s.settings.replace_spotlight) << 23)
+        | (flag(s.settings.menu_bar) << 24)
+}
+
+/// show or hide the menu bar item the settings ask for
+///
+/// @param s app state
+pub(crate) fn place_menu_bar(s: &State) {
+    #[cfg(target_os = "macos")]
+    native::menu_bar(flag(s.settings.menu_bar));
+    #[cfg(not(target_os = "macos"))]
+    let _ = s;
+}
+
+/// handle a pick from the menu bar item, which works whatever window is open
+///
+/// @param s app state
+/// @param index 0 opens the launcher, 1 opens settings
+pub(crate) fn menu_bar_event(s: &mut State, index: u64) {
+    match (index, s.window) {
+        (1, Window::Panel | Window::Preferences) => show_settings(s),
+        (0, Window::Panel) if !s.visible => show_panel(s),
+        (0, Window::Panel) => {}
+        (0, Window::Preferences) => show_panel(s),
+        // an unsaved note or an open dialog comes forward instead
+        _ => native::front(),
+    }
 }
 
 /// register the launcher shortcut the settings ask for
@@ -184,6 +210,10 @@ pub(crate) fn update_preference(s: &mut State, code: u32, value: bool) {
         54 => {
             s.settings.replace_spotlight = value;
             register_launch_key(s);
+        }
+        56 => {
+            s.settings.menu_bar = value;
+            place_menu_bar(s);
         }
         _ => {}
     }

@@ -2,7 +2,7 @@ use crate::app::actions::actions;
 use crate::app::jobs::{Job, finish_job, lane, next_job, request_job, stale};
 use crate::app::r#loop::wait_until;
 use crate::app::navigation::{back, dismiss, leave, navigate, patience, refresh, step};
-use crate::app::preferences::update_preference;
+use crate::app::preferences::{ai_settings_flags, update_preference};
 use crate::app::state::{Page, State};
 use crate::app::view::selection_only;
 use crate::extensions::commands::submit_field;
@@ -49,6 +49,23 @@ fn job(kind: &str, seq: u64) -> Job {
         seq,
         ..Job::default()
     }
+}
+
+#[test]
+fn saved_settings_keep_spotlight_and_show_the_menu_bar_item() -> Result<(), serde_json::Error> {
+    // settings saved before these switches existed
+    let older: Settings = serde_json::from_str(r#"{"light":true}"#)?;
+    assert!(older.menu_bar && !older.replace_spotlight);
+    let flags = ai_settings_flags(&State {
+        settings: Settings {
+            replace_spotlight: true,
+            menu_bar: false,
+            ..Settings::default()
+        },
+        ..state("/nonexistent")
+    });
+    assert_eq!(flags & (1 << 23 | 1 << 24), 1 << 23);
+    Ok(())
 }
 
 #[test]

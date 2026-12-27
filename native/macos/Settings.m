@@ -165,7 +165,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 - (void)controlTextDidChange:(NSNotification *)note { [self filterPages]; }
 
 - (void)filterPages {
-    NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome snippets expand keyword text replacement typing spotlight command cmd space replace login startup boot permissions accessibility privacy automatic download install quit exit",
+    NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome snippets expand keyword text replacement typing spotlight command cmd space replace menu bar status icon tray background login startup boot permissions accessibility privacy automatic download install quit exit",
                        @"appearance theme light dark translucent background glass transparency compact mode size window",
                        @"clipboard history privacy encrypted storage copy paste",
                        @"extensions raycast store manage install uninstall remove disable commands configure folder plugins",
@@ -256,9 +256,10 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     if (sender.tag == 46) _flags = (_flags & ~(1u << 20)) | (on ? 1u << 20 : 0);
     if (sender.tag == 52) _flags = (_flags & ~(1u << 21)) | (on ? 1u << 21 : 0);
     if (sender.tag == 54) _flags = (_flags & ~(1u << 23)) | (on ? 1u << 23 : 0);
+    if (sender.tag == 56) _flags = (_flags & ~(1u << 24)) | (on ? 1u << 24 : 0);
     emit((uint32_t)sender.tag | (on ? 256 : 0));
     // the launcher answers a new shortcut with keysChanged
-    if (sender.tag != 18 && sender.tag != 46 && sender.tag != 52 && sender.tag != 54) [self showPage];
+    if (sender.tag != 18 && sender.tag != 46 && sender.tag != 52 && sender.tag != 54 && sender.tag != 56) [self showPage];
 }
 
 - (void)changeLogin:(NSSwitch *)sender {
@@ -345,7 +346,11 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
                 @"Needs Accessibility access below.",
                 [self toggle:@"Expand snippets" code:52 value:(_flags & (1u << 21)) != 0])
         ]),
-        section(@"Startup", @[[self loginRow]]),
+        section(@"Background", @[
+            [self loginRow],
+            row(@"Show in menu bar", @"Open Bloodcast, its settings or quit from the menu bar.",
+                [self toggle:@"Show in menu bar" code:56 value:(_flags & (1u << 24)) != 0])
+        ]),
         section(@"Permissions", @[
             row(@"Accessibility", _trusted ? @"Bloodcast can paste, expand snippets, arrange windows and read selected text." :
                 @"Needed to paste, expand snippets, arrange windows and read selected text.", access)

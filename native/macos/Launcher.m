@@ -624,7 +624,7 @@ static BOOL takeSpotlight(void) {
 
 // register the shortcut that opens the launcher
 // ⌘ space replaces spotlight's, otherwise ⌥ space or ⌃ ⌥ space when that's taken
-static uint32_t registerLaunchKey(BOOL spotlight) {
+static uint32_t chooseLaunchKey(BOOL spotlight) {
     if (hotKey) UnregisterEventHotKey(hotKey);
     hotKey = NULL;
     EventHotKeyID id = { 'Bcas', 1 };
@@ -636,6 +636,12 @@ static uint32_t registerLaunchKey(BOOL spotlight) {
     if (RegisterEventHotKey(kVK_Space, optionKey | controlKey, id, target, 0, &hotKey) == noErr) return 10;
     return 0;
 }
+
+static uint32_t currentKeys;
+
+static uint32_t registerLaunchKey(BOOL spotlight) { return currentKeys = chooseLaunchKey(spotlight); }
+
+uint32_t launchKeys(void) { return currentKeys; }
 
 uint32_t bc_launch_key(uint32_t spotlight) {
     @autoreleasepool {

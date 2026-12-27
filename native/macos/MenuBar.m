@@ -17,11 +17,15 @@ void bc_bar_host(const uint8_t *argv, size_t len, uint32_t light) {
     hostLight = light != 0;
 }
 
-static void report(NSArray<NSString *> *parts) {
-    [app.events addObject:@[@50, [parts componentsJoinedByString:@"\t"]]];
+static void wake(void) {
     // The idle loop only wakes for window events.
     [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint
         modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0] atStart:NO];
+}
+
+static void report(NSArray<NSString *> *parts) {
+    [app.events addObject:@[@50, [parts componentsJoinedByString:@"\t"]]];
+    wake();
 }
 
 @implementation BarItem {
@@ -190,6 +194,60 @@ static NSArray *rowShapes(NSArray<NSDictionary *> *entries) {
     dispatch_async(dispatch_get_main_queue(), ^{ if (!self.picked) report(@[@"refresh", self.name]); });
 }
 @end
+
+// bloodcast's own item in the menu bar
+@interface AppItem : NSObject <NSMenuDelegate>
+@property NSStatusItem *item;
+@end
+
+@implementation AppItem
+- (NSMenuItem *)add:(NSString *)title to:(NSMenu *)menu action:(SEL)action key:(NSString *)key {
+    NSMenuItem *item = [menu addItemWithTitle:title action:action keyEquivalent:key];
+    item.target = self;
+    item.keyEquivalentModifierMask = key.length ? NSEventModifierFlagCommand : 0;
+    return item;
+}
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+    [menu removeAllItems];
+    // shows the launcher shortcut, which settings can change
+    uint32_t keys = launchKeys();
+    NSMenuItem *open = [self add:@"Open Bloodcast" to:menu action:@selector(open:) key:keys & 2 ? @" " : @""];
+    if (keys & 2) open.keyEquivalentModifierMask = keys & (1u << 22) ? NSEventModifierFlagCommand :
+        keys & 8 ? NSEventModifierFlagControl | NSEventModifierFlagOption : NSEventModifierFlagOption;
+    [menu addItem:NSMenuItem.separatorItem];
+    [self add:@"Settings…" to:menu action:@selector(settings:) key:@","];
+    if (app.updates) [self add:@"Check for Updates…" to:menu action:@selector(update:) key:@""];
+    [menu addItem:NSMenuItem.separatorItem];
+    [self add:@"Quit Bloodcast" to:menu action:@selector(quit:) key:@"q"];
+}
+- (void)open:(id)sender { emit(55); wake(); }
+- (void)settings:(id)sender { emit(55 | 256); wake(); }
+- (void)update:(id)sender { bc_update(); }
+- (void)quit:(id)sender { emit(11); wake(); }
+@end
+
+static AppItem *appItem;
+
+void bc_menu_bar(uint32_t on) {
+    @autoreleasepool {
+        if (!on) {
+            if (appItem.item) [NSStatusBar.systemStatusBar removeStatusItem:appItem.item];
+            appItem = nil;
+            return;
+        }
+        if (appItem) return;
+        appItem = [AppItem new];
+        NSStatusItem *item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+        item.autosaveName = @"bloodcast";
+        NSImage *drop = [NSImage imageWithSystemSymbolName:@"drop.fill" accessibilityDescription:@"Bloodcast"];
+        item.button.image = [drop imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightMedium]];
+        item.button.toolTip = @"Bloodcast";
+        item.menu = [NSMenu new];
+        item.menu.autoenablesItems = NO;
+        item.menu.delegate = appItem;
+        appItem.item = item;
+    }
+}
 
 static NSMutableDictionary<NSString *, BarItem *> *bars;
 
