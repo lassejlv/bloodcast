@@ -21,7 +21,7 @@ print(f"""<?xml version="1.0" encoding="utf-8"?>
       <link>{escape(f"{repo}/tag/{tag}")}</link>
       <sparkle:version>{version}</sparkle:version>
       <sparkle:shortVersionString>{version}</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
       <description sparkle:format="markdown">{escape(notes)}</description>
       <enclosure url={quoteattr(url)} length="{os.path.getsize(archive)}" type="application/octet-stream" sparkle:edSignature={quoteattr(signature)}/>

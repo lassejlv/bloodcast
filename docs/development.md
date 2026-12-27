@@ -6,7 +6,7 @@ If you have [just](https://just.systems), run `just` to see shortcuts for everyt
 
 ## macOS
 
-You need an Apple silicon Mac with the Xcode 27 command line tools or newer.
+Bloodcast requires an Apple silicon Mac running macOS 26 or newer. To build it, install the Xcode 27 command line tools or newer.
 
 ```sh
 ./mac-app
@@ -21,7 +21,7 @@ ditto dist/Bloodcast.app /Applications/Bloodcast.app
 
 This build is signed locally, not notarized, and doesn't update itself.
 
-It runs on macOS 15 and newer. Liquid Glass needs macOS 26, and older versions get vibrancy and standard menus. Reduce Motion and Reduce Transparency are respected.
+Bloodcast respects Reduce Motion and Reduce Transparency.
 
 To check local shortcuts against the system keyboard layouts without changing your input source, run this from the repository root on macOS.
 
@@ -64,7 +64,7 @@ On macOS, extensions and Apple Intelligence need two helpers next to the program
 ```sh
 cargo build
 bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile target/debug/Bridge
-swiftc -target arm64-apple-macos15 -parse-as-library -O native/macos/Assistant.swift -o target/debug/Assistant
+swiftc -target arm64-apple-macos26.0 -parse-as-library -O native/macos/Assistant.swift -o target/debug/Assistant
 ```
 
 ## Tests
