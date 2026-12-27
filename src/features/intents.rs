@@ -11,7 +11,8 @@ use crate::features::dates::among;
 use crate::features::questions::{after, answer};
 use crate::features::windows::window_rows;
 use crate::search::catalog::{Kind, Row, Settings};
-use crate::search::ranking::{lower, rank, score};
+use crate::search::matching::Matcher;
+use crate::search::ranking::{lower, rank};
 
 /// Everything but the characters RFC 3986 never reserves.
 const URL_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
@@ -193,11 +194,12 @@ pub(crate) fn opened(query: &str, s: &State) -> Option<Row> {
             ..Row::default()
         });
     }
+    let matcher = Matcher::new(name);
     let found: Vec<Row> = s
         .catalog
         .iter()
         .filter(|row| !matches!(row.kind, Kind::Snippet | Kind::Quicklink | Kind::Prompt))
-        .filter(|row| score(&row.title, name) >= 700)
+        .filter(|row| matcher.starts_word(&row.title))
         .cloned()
         .collect();
     rank(&found, name, &s.settings, false).into_iter().next()

@@ -3,6 +3,7 @@ use std::collections::HashMap;
 
 use crate::app::bindings::Binding;
 use crate::search::catalog::{Kind, Row, Settings};
+use crate::search::matching::{Match, Matcher, Typos};
 
 /// Lowercases each character on its own, so text and query agree whatever follows them.
 /// `str::to_lowercase` turns a final Σ into ς, which would hide "ΣΑΣΑ" from "ΣΑΣ".
@@ -15,54 +16,28 @@ pub(crate) fn lower(text: &str) -> String {
         .collect()
 }
 
-pub(crate) fn score(text: &str, q: &str) -> u64 {
-    if q.is_empty() {
-        return 1;
-    }
-    let s = lower(text);
-    if s == q {
-        return 1000;
-    }
-    if s.starts_with(q) {
-        return 800;
-    }
-    if q.len() > s.len() {
-        return 0;
-    }
-    // Text that holds `q` also has its letters in order, so most text is ruled out by this alone.
-    let scattered = scattered_score(s.as_bytes(), q.as_bytes());
-    if scattered > 0 && s.contains(q) {
-        return if s.contains(&format!(" {q}")) {
-            700
-        } else {
-            600
-        };
-    }
-    scattered
+/// How a row was found, worst first. A better way always comes before a better score.
+#[derive(Debug, Clone, Copy)]
+enum Found {
+    /// The title, with typos.
+    Typo,
+    /// The keywords or the text of the row.
+    Text,
+    /// The title, or the start of the alias.
+    Title,
+    /// The whole title.
+    WholeTitle,
+    Keyword,
+    Alias,
 }
 
-/// Scores `q` when its bytes come in order somewhere in `s`, best at word starts and side by side.
-fn scattered_score(s: &[u8], q: &[u8]) -> u64 {
-    let mut pos = 0;
-    let mut bonus = 0;
-    let mut last = 0;
-    for (i, &byte) in s.iter().enumerate() {
-        if byte != q[pos] {
-            continue;
-        }
-        if i == 0 || s[i - 1] == b' ' {
-            bonus += 8;
-        }
-        if pos > 0 && last + 1 == i {
-            bonus += 3;
-        }
-        pos += 1;
-        last = i;
-        if pos == q.len() {
-            return 200 + bonus.min(300);
-        }
-    }
-    0
+/// The priority of a row. Rows found equally well go by `boost`, which stays below 1000, and
+/// then by the length of the title.
+fn priority(found: Found, title: Option<Match>, boost: u64) -> u64 {
+    let (quality, length) = title.map_or((0, 0), |m| (m.quality, m.quality - m.score));
+    let quality = (i64::from(quality) + (1 << 20)).clamp(0, (1 << 21) - 1) as u64;
+    let shortness = 1023 - length.clamp(0, 1023) as u64;
+    ((((found as u64) << 21 | quality) * 1000) + boost) << 10 | shortness
 }
 
 /// How early `id` comes in `ids`: 100 for the first, never below 1, and 0 when it's missing.
@@ -92,8 +67,19 @@ pub(crate) fn insert_top_k<T>(
     }
 }
 
+fn is_whole(title: &str, matcher: &Matcher) -> bool {
+    title.eq_ignore_ascii_case(matcher.text())
+        || !title.is_ascii() && lower(title) == matcher.text()
+}
+
+/// Whether what's typed is as it stands somewhere in `text`.
+fn holds(text: &str, matcher: &Matcher) -> bool {
+    !text.is_empty() && lower(text).contains(matcher.text())
+}
+
 pub(crate) fn rank(source: &[Row], query: &str, settings: &Settings, home: bool) -> Vec<Row> {
-    let q = lower(query.trim_ascii());
+    let matcher = Matcher::new(query);
+    let q = matcher.text();
     // Resolve usage, aliases and hotkeys once per query instead of scanning all
     // bindings for every candidate. Keep the first entry, like binding().
     let mut bindings: HashMap<&str, &Binding> = HashMap::new();
@@ -102,27 +88,49 @@ pub(crate) fn rank(source: &[Row], query: &str, settings: &Settings, home: bool)
             bindings.entry(&entry.id).or_insert(entry);
         }
     }
+    let alias_of = |item: &Row| {
+        bindings
+            .get(item.id.as_str())
+            .map_or("", |b| b.alias.as_str())
+    };
+    let in_text: Vec<bool> = source
+        .iter()
+        .map(|item| !q.is_empty() && holds(&item.keywords, &matcher))
+        .collect();
+    let settled = !q.is_empty()
+        && source
+            .iter()
+            .zip(&in_text)
+            .any(|(item, &in_text)| in_text || alias_of(item).starts_with(q));
+    let titles: Vec<&str> = source.iter().map(|item| item.title.as_str()).collect();
+    let matches = matcher.find_all(&titles, settled);
     let mut out = Vec::new();
-    for item in source {
+    for ((item, title), in_text) in source.iter().zip(matches).zip(in_text) {
         let entry = bindings.get(item.id.as_str());
-        let alias = entry.map_or("", |b| b.alias.as_str());
+        let alias = alias_of(item);
         let shortcut = matches!(item.kind, Kind::Snippet | Kind::Quicklink | Kind::Prompt);
-        let mut weight = score(&item.title, &q);
-        if !q.is_empty() {
-            if alias == q {
-                weight = 1300;
-            } else if shortcut && lower(&item.keywords) == q {
-                weight = 1100;
-            } else if alias.starts_with(&q) && weight < 800 {
-                weight = 800;
-            }
-        }
-        if weight == 0 && !item.keywords.is_empty() && lower(&item.keywords).contains(&q) {
-            weight = 150;
-        }
-        if weight == 0 {
+        let clean = title.filter(|m| m.clean);
+        let (found, title) = if q.is_empty() {
+            (Found::Title, None)
+        } else if alias == q {
+            (Found::Alias, None)
+        } else if shortcut && lower(&item.keywords) == q {
+            (Found::Keyword, None)
+        } else if is_whole(&item.title, &matcher) {
+            (Found::WholeTitle, clean)
+        } else if alias.starts_with(q) {
+            let alias = matcher.find(alias, Typos::Few);
+            let best = clean.into_iter().chain(alias).max_by_key(|m| m.quality);
+            (Found::Title, best)
+        } else if clean.is_some() {
+            (Found::Title, clean)
+        } else if in_text {
+            (Found::Text, None)
+        } else if title.is_some() {
+            (Found::Typo, title)
+        } else {
             continue;
-        }
+        };
         let (pin, recent) = if home {
             (
                 position(&settings.favorites, &item.id),
@@ -145,7 +153,7 @@ pub(crate) fn rank(source: &[Row], query: &str, settings: &Settings, home: bool)
             row.info.clone_from(&entry.hotkey);
         }
         let bonus = entry.map_or(0, |b| b.uses.min(30) * 20);
-        row.priority = weight * 1000 + pin * 2 + recent + bonus;
+        row.priority = priority(found, title, pin * 2 + recent + bonus);
         if home && q.is_empty() {
             let (group, priority) = if pin > 0 {
                 ("Favorites", 500 + pin)
@@ -181,21 +189,31 @@ pub(crate) fn rank(source: &[Row], query: &str, settings: &Settings, home: bool)
 
 /// Notes and clipboard entries already own their preview. Search it directly
 /// and keep only the matching rows, without duplicating bodies as keywords.
-pub(crate) fn rank_previews(mut rows: Vec<Row>, query: &str) -> Vec<Row> {
-    let q = lower(query.trim_ascii());
-    if q.is_empty() {
+pub(crate) fn rank_previews(rows: Vec<Row>, query: &str) -> Vec<Row> {
+    let matcher = Matcher::new(query);
+    if matcher.is_empty() {
         return rows;
     }
-    for row in &mut rows {
-        let mut weight = score(&row.title, &q);
-        if weight == 0 && lower(&row.preview).contains(&q) {
-            weight = 150;
-        }
-        row.priority = weight * 1000;
+    let in_text: Vec<bool> = rows
+        .iter()
+        .map(|row| holds(&row.preview, &matcher))
+        .collect();
+    let titles: Vec<&str> = rows.iter().map(|row| row.title.as_str()).collect();
+    let matches = matcher.find_all(&titles, in_text.contains(&true));
+    let mut hits = Vec::new();
+    for ((mut row, title), in_text) in rows.into_iter().zip(matches).zip(in_text) {
+        let (found, title) = match title {
+            _ if is_whole(&row.title, &matcher) => (Found::WholeTitle, title),
+            Some(m) if m.clean => (Found::Title, title),
+            _ if in_text => (Found::Text, None),
+            Some(_) => (Found::Typo, title),
+            None => continue,
+        };
+        row.priority = priority(found, title, 0);
+        hits.push(row);
     }
-    rows.retain(|row| row.priority != 0);
-    sort_by_priority(&mut rows);
-    rows
+    sort_by_priority(&mut hits);
+    hits
 }
 
 fn sort_by_priority(rows: &mut [Row]) {

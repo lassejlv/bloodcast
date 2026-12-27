@@ -13,7 +13,8 @@ use crate::app::navigation::refresh;
 use crate::app::state::State;
 use crate::search::catalog::{Kind, Row};
 use crate::search::folders::list_folder;
-use crate::search::ranking::{insert_top_k, lower, score};
+use crate::search::matching::{Matcher, Typos};
+use crate::search::ranking::{insert_top_k, lower};
 
 /// How long typing rests before the subfolders are searched.
 const SEARCH_DELAY_NS: u64 = 60_000_000;
@@ -38,7 +39,7 @@ pub(crate) struct SearchRequest {
 pub(crate) struct FileHit {
     pub(crate) path: String,
     pub(crate) folder: bool,
-    pub(crate) score: u64,
+    pub(crate) score: i32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -86,30 +87,91 @@ pub(crate) fn wanted(folder: bool, filter: u64) -> bool {
     filter == 0 || (folder && filter == 2) || (!folder && filter == 1)
 }
 
-pub(crate) fn consider(matches: &mut Matches, path: String, folder: bool, points: u64) {
-    let hit = FileHit {
-        path,
-        folder,
-        score: points,
-    };
-    insert_top_k(&mut matches.hits, hit, MAX_HITS, |a, b| {
-        if a.score == b.score {
-            a.path.len() < b.path.len()
-        } else {
-            a.score > b.score
+/// Keeps the best files of a search as they're found.
+struct Best {
+    matcher: Matcher,
+    /// What [`Typos::Few`] finds.
+    few: Vec<FileHit>,
+    /// What [`Typos::Many`] finds, for when `few` doesn't have what was typed.
+    many: Vec<FileHit>,
+}
+
+/// How well a name matches with [`Typos::Few`] and with [`Typos::Many`].
+#[derive(Clone, Copy, Default)]
+struct Scores {
+    few: Option<i32>,
+    many: Option<i32>,
+}
+
+impl Scores {
+    fn found(self) -> bool {
+        self.few.is_some() || self.many.is_some()
+    }
+}
+
+impl Best {
+    fn new(query: &str) -> Self {
+        Self {
+            matcher: Matcher::new(query),
+            few: Vec::new(),
+            many: Vec::new(),
         }
-    });
+    }
+
+    fn score(&self, name: &str) -> Scores {
+        let score = |typos| self.matcher.find(name, typos).map(|found| found.score);
+        Scores {
+            few: score(Typos::Few),
+            many: self
+                .matcher
+                .takes_typos()
+                .then(|| score(Typos::Many))
+                .flatten(),
+        }
+    }
+
+    fn add(&mut self, path: &str, folder: bool, scores: Scores) {
+        for (hits, score) in [(&mut self.few, scores.few), (&mut self.many, scores.many)] {
+            let Some(score) = score else { continue };
+            // Most files of a broad search don't make it.
+            if hits.len() == MAX_HITS && hits.last().is_some_and(|last| last.score > score) {
+                continue;
+            }
+            let hit = FileHit {
+                path: path.to_owned(),
+                folder,
+                score,
+            };
+            insert_top_k(hits, hit, MAX_HITS, |a, b| {
+                if a.score == b.score {
+                    a.path.len() < b.path.len()
+                } else {
+                    a.score > b.score
+                }
+            });
+        }
+    }
+
+    fn into_hits(self) -> Vec<FileHit> {
+        let names = self.few.iter().filter_map(|hit| file_name(&hit.path));
+        if !self.matcher.takes_typos() || self.matcher.well_found(names) {
+            self.few
+        } else {
+            self.many
+        }
+    }
 }
 
 pub(crate) fn walk_files(request: &SearchRequest) -> Matches {
-    let mut result = Matches::default();
+    let mut best = Best::new(&request.query);
+    let mut partial = false;
     let mut queue = vec![request.dir.clone()];
     let mut offset = 0;
     let mut seen = 0;
     let started = Instant::now();
     while offset < queue.len() {
         if queue.len() > 30_000 || seen >= 150_000 || started.elapsed() >= WALK_TIME {
-            result.partial = true;
+            partial = true;
             break;
         }
         let dir = std::mem::take(&mut queue[offset]);
@@ -126,24 +188,25 @@ pub(crate) fn walk_files(request: &SearchRequest) -> Matches {
                 continue;
             }
             seen += 1;
-            let points = if wanted(folder, request.filter) {
-                score(&entry.name, &request.query)
+            let scores = if wanted(folder, request.filter) {
+                best.score(&entry.name)
             } else {
-                0
+                Scores::default()
             };
-            if !folder && points == 0 {
+            if !folder && !scores.found() {
                 continue;
             }
             let path = path_in(&dir, &entry.name);
+            best.add(&path, folder, scores);
             if folder {
-                queue.push(path.clone());
-            }
-            if points > 0 {
-                consider(&mut result, path, folder, points);
+                queue.push(path);
             }
         }
     }
-    result
+    Matches {
+        hits: best.into_hits(),
+        partial,
+    }
 }
 
 pub(crate) fn spotlight(request: &SearchRequest) -> Matches {
@@ -152,10 +215,8 @@ pub(crate) fn spotlight(request: &SearchRequest) -> Matches {
     let Ok((output, complete)) = capture(&mut command, MAX_OUTPUT, SPOTLIGHT_TIME) else {
         return Matches::unfinished();
     };
-    let mut matches = Matches {
-        partial: !complete,
-        ..Matches::default()
-    };
+    let mut best = Best::new(&request.query);
+    let mut partial = !complete;
     let output = String::from_utf8_lossy(&output);
     let prefix = format!("{}/", request.dir);
     let mut examined = 0;
@@ -167,15 +228,15 @@ pub(crate) fn spotlight(request: &SearchRequest) -> Matches {
             continue;
         }
         if examined >= 1000 {
-            matches.partial = true;
+            partial = true;
             break;
         }
         examined += 1;
         let Some(name) = file_name(path) else {
             continue;
         };
-        let points = score(name, &request.query);
-        if points == 0 {
+        let scores = best.score(name);
+        if !scores.found() {
             continue;
         }
         let Ok(info) = fs::symlink_metadata(path) else {
@@ -185,9 +246,12 @@ pub(crate) fn spotlight(request: &SearchRequest) -> Matches {
         if !folder && !info.is_file() || !wanted(folder, request.filter) {
             continue;
         }
-        consider(&mut matches, path.to_owned(), folder, points);
+        best.add(path, folder, scores);
     }
-    matches
+    Matches {
+        hits: best.into_hits(),
+        partial,
+    }
 }
 
 /// Runs `command` and returns what it printed, and whether that is everything:
@@ -299,25 +363,25 @@ fn file_name(path: &str) -> Option<&str> {
 }
 
 pub(crate) fn file_rows(s: &State) -> Vec<Row> {
-    let query = lower(s.query.trim_ascii());
+    let matcher = Matcher::new(&s.query);
     let listed = s
         .files
         .iter()
         .filter(|file| wanted(file.kind == Kind::Folder, s.filter));
-    if query.is_empty() {
+    if matcher.is_empty() {
         return listed.take(MAX_ROWS).cloned().collect();
     }
     // Rank scores before copying the displayed rows.
-    let mut best: Vec<(u64, &Row)> = Vec::with_capacity(MAX_ROWS);
-    for file in listed {
-        let points = score(&file.title, &query);
-        if points > 0 {
-            insert_top_k(&mut best, (points, file), MAX_ROWS, |a, b| a.0 > b.0);
+    let listed: Vec<&Row> = listed.collect();
+    let names: Vec<&str> = listed.iter().map(|file| file.title.as_str()).collect();
+    let mut best: Vec<(i32, &Row)> = Vec::with_capacity(MAX_ROWS);
+    for (file, found) in listed.iter().zip(matcher.find_all(&names, false)) {
+        if let Some(found) = found {
+            insert_top_k(&mut best, (found.score, *file), MAX_ROWS, |a, b| a.0 > b.0);
         }
     }
     let mut hits = Vec::with_capacity(best.len() + s.found.len());
-    hits.extend(best.into_iter().map(|(points, file)| Row {
-        priority: points,
+    hits.extend(best.into_iter().map(|(_, file)| Row {
         group: "This Folder".into(),
         ..file.clone()
     }));

@@ -36,6 +36,7 @@ dependencies = [
  "base64",
  "cc",
  "chrono",
+ "memchr",
  "percent-encoding",
  "pkg-config",
  "rustix",
