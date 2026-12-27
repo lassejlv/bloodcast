@@ -84,19 +84,16 @@ BOOL extensionShortcut(NSEvent *event) {
     NSEventModifierFlags held = shortcutModifiers(event);
     if (!(held & ~NSEventModifierFlagShift)) return NO;
     NSString *plain = shortcutKey(event);
-    NSString *typed = held & NSEventModifierFlagCommand
-        ? [event charactersByApplyingModifiers:held & (NSEventModifierFlagCommand | NSEventModifierFlagShift)].lowercaseString
-        : event.charactersIgnoringModifiers.lowercaseString;
+    NSArray<NSString *> *keys = shortcutKeys(event);
     if (held == NSEventModifierFlagCommand && [@[@"k", @"q", @"w", @"x", @"v", @"a", @"z"] containsObject:plain]) return NO;
     if (held == NSEventModifierFlagCommand && [plain isEqual:@"c"] && [app.window.firstResponder isKindOfClass:NSTextView.class] &&
         [(NSTextView *)app.window.firstResponder selectedRange].length) return NO;
-    if ([plain isEqual:@"\x7f"] && event.keyCode == kVK_Delete) plain = typed = @"\b";
+    if ([plain isEqual:@"\x7f"] && event.keyCode == kVK_Delete) keys = @[@"\b"];
     NSArray *actions = extensionActions();
     for (NSUInteger i = 0; i < actions.count; i++) {
         NSDictionary *shortcut = actions[i][@"shortcut"];
         if (!shortcut || modifiers(shortcut[@"modifiers"]) != held) continue;
-        NSString *key = keyText(shortcut[@"key"]);
-        if (![key isEqual:plain] && ![key isEqual:typed]) continue;
+        if (![keys containsObject:keyText(shortcut[@"key"])]) continue;
         emit((uint32_t)(13 | (i << 8)));
         return YES;
     }

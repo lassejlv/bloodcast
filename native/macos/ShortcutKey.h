@@ -34,3 +34,13 @@ static inline NSString *shortcutKey(NSEvent *event) {
     }
     return key.lowercaseString;
 }
+
+static inline NSArray<NSString *> *shortcutKeys(NSEvent *event) {
+    NSEventModifierFlags shift = event.modifierFlags & NSEventModifierFlagShift;
+    NSEventModifierFlags command = event.modifierFlags & NSEventModifierFlagCommand;
+    NSString *plain = shortcutKey(event);
+    NSString *typed = [event charactersByApplyingModifiers:command | shift].lowercaseString ?: plain;
+    // Command hides the shifted symbol on most layouts. Layouts with their own Command keys must not match their base ones.
+    if (![plain isEqual:[event charactersByApplyingModifiers:0].lowercaseString]) return @[plain, typed];
+    return @[plain, typed, [event charactersByApplyingModifiers:shift].lowercaseString ?: plain];
+}
