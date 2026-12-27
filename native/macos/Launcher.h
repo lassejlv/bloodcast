@@ -129,6 +129,9 @@ void showSkeleton(BOOL loading);
 void showUpdateBadge(void);
 BOOL startUpdater(void);
 uint32_t bc_update(void);
+// bit 1 checks for updates automatically, bit 2 installs them and bit 4 allows installing
+uint32_t updateHabits(void);
+void setUpdateHabit(uint32_t habit, BOOL on);
 void settingsKeysChanged(uint32_t keys);
 void dissolve(NSView *view, CGFloat band);
 extern const int64_t snippetMarker;

@@ -24,7 +24,7 @@ const MACOS_SOURCES: [&str; 19] = [
     "native/macos/EmojiGrid.m",
 ];
 
-const MACOS_FRAMEWORKS: [&str; 9] = [
+const MACOS_FRAMEWORKS: [&str; 10] = [
     "AppKit",
     "Carbon",
     "QuartzCore",
@@ -34,6 +34,7 @@ const MACOS_FRAMEWORKS: [&str; 9] = [
     "ImageIO",
     "NaturalLanguage",
     "AuthenticationServices",
+    "ServiceManagement",
 ];
 
 const WINDOWS_SOURCES: [&str; 6] = [
