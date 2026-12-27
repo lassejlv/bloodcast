@@ -83,7 +83,8 @@ fn main() {
 }
 
 fn macos() {
-    cc::Build::new()
+    let mut build = cc::Build::new();
+    build
         .files(MACOS_SOURCES)
         .flag("-fobjc-arc")
         .flag("-std=c23")
@@ -92,6 +93,29 @@ fn macos() {
     for framework in MACOS_FRAMEWORKS {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
+    link_clang_runtime(&build);
+}
+
+/// link the clang runtime like clang itself would
+///
+/// `@available` checks call `__isPlatformVersionAtLeast`, which rustc links with `-nodefaultlibs`
+/// and fat LTO strips from std, so release builds need it from here
+///
+/// @param build the build that compiled the native code
+fn link_clang_runtime(build: &cc::Build) {
+    let output = build
+        .get_compiler()
+        .to_command()
+        .arg("--print-runtime-dir")
+        .output()
+        .expect("the C compiler runs");
+    assert!(
+        output.status.success(),
+        "the C compiler names its runtime folder"
+    );
+    let folder = String::from_utf8(output.stdout).expect("the runtime folder is UTF-8");
+    println!("cargo:rustc-link-search=native={}", folder.trim());
+    println!("cargo:rustc-link-lib=static=clang_rt.osx");
 }
 
 fn linux() {
