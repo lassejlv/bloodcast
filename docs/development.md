@@ -58,6 +58,36 @@ Reading text from images uses Windows OCR. If that isn't available, Bloodcast fa
 
 The launcher fades and slides in, menus and toasts animate, and **Transparency** uses acrylic blur. Reduce Motion and turning transparency off in Windows are respected.
 
+## Rust version
+
+Every `.blood` file has a Rust version next to it with the same name, and [Cargo.toml](../Cargo.toml) and [build.rs](../build.rs) stand in for `package.blood`. It uses the same `native`, `bridge`, `icons` and `data`. `./mac-app`, `just` and the release workflow still build the Blood version.
+
+You need Rust 1.91 or newer and the packages listed above for your system, except Blood. On Linux, `BLOOD_CC` isn't needed. On Windows, use the MSVC toolchain in a developer shell with `clang-cl` on `PATH`.
+
+```sh
+bun install --cwd bridge --frozen-lockfile --ignore-scripts
+cargo run
+```
+
+`cargo run` finds the icons and the bridge by itself. To start `target/release/bloodcast` directly, set `BLOODCAST_ASSETS` to the repository root.
+
+On macOS, extensions and Apple Intelligence need two helpers next to the program:
+
+```sh
+cargo build
+bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile target/debug/Bridge
+swiftc -target arm64-apple-macos15 -parse-as-library -O native/macos/Assistant.swift -o target/debug/Assistant
+```
+
+Check a change with:
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked
+cargo test --locked --release bench_search -- --ignored --nocapture --test-threads=1
+```
+
 ## Tests
 
 ```sh

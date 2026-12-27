@@ -1,0 +1,154 @@
+//! Builds the native code for the target system and links what it needs.
+
+use std::env;
+
+const MACOS_SOURCES: [&str; 19] = [
+    "native/macos/Launcher.m",
+    "native/macos/Controls.m",
+    "native/macos/Rendering.m",
+    "native/macos/GlassMenu.m",
+    "native/macos/Toast.m",
+    "native/macos/SignIn.m",
+    "native/macos/Pictures.m",
+    "native/macos/Markdown.m",
+    "native/macos/Extension.m",
+    "native/macos/Form.m",
+    "native/macos/MenuBar.m",
+    "native/macos/Dialogs.m",
+    "native/macos/Settings.m",
+    "native/macos/Onboarding.m",
+    "native/macos/WindowManagement.m",
+    "native/macos/Clipboard.m",
+    "native/macos/Snippets.m",
+    "native/macos/Updates.m",
+    "native/macos/EmojiGrid.m",
+];
+
+const MACOS_FRAMEWORKS: [&str; 9] = [
+    "AppKit",
+    "Carbon",
+    "QuartzCore",
+    "CoreGraphics",
+    "CoreServices",
+    "ApplicationServices",
+    "ImageIO",
+    "NaturalLanguage",
+    "AuthenticationServices",
+];
+
+const WINDOWS_SOURCES: [&str; 6] = [
+    "native/windows/canvas.cpp",
+    "native/windows/form.cpp",
+    "native/windows/menu.cpp",
+    "native/windows/pictures.cpp",
+    "native/windows/shell.cpp",
+    "native/windows/tray.cpp",
+];
+
+const WINDOWS_LIBRARIES: [&str; 22] = [
+    "user32",
+    "gdi32",
+    "shell32",
+    "comctl32",
+    "dwmapi",
+    "ole32",
+    "oleaut32",
+    "uxtheme",
+    "windowscodecs",
+    "msimg32",
+    "uuid",
+    "d2d1",
+    "dwrite",
+    "winhttp",
+    "crypt32",
+    "shlwapi",
+    "advapi32",
+    "powrprof",
+    "setupapi",
+    "cfgmgr32",
+    "uiautomationcore",
+    "windowsapp",
+];
+
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    let system = env::var("CARGO_CFG_TARGET_OS").expect("Cargo names the target system");
+    println!("cargo:rerun-if-changed=native/{system}");
+    match system.as_str() {
+        "macos" => macos(),
+        "linux" => linux(),
+        "windows" => windows(),
+        _ => panic!("Bloodcast runs on macOS, Linux and Windows, not {system}"),
+    }
+}
+
+fn macos() {
+    cc::Build::new()
+        .files(MACOS_SOURCES)
+        .flag("-fobjc-arc")
+        .flag("-std=c23")
+        .extra_warnings(false)
+        .compile("bloodcast_native");
+    for framework in MACOS_FRAMEWORKS {
+        println!("cargo:rustc-link-lib=framework={framework}");
+    }
+}
+
+fn linux() {
+    // Cargo passes libraries on in this order, and the native code has to come before what it uses.
+    let packages = ["gtk+-3.0", "x11"].map(|name| {
+        pkg_config::Config::new()
+            .cargo_metadata(false)
+            .probe(name)
+            .unwrap_or_else(|error| {
+                panic!("install the GTK 3 and X11 development packages: {error}")
+            })
+    });
+    cc::Build::new()
+        .file("native/linux/gtk.c")
+        .includes(packages.iter().flat_map(|package| &package.include_paths))
+        .extra_warnings(false)
+        .compile("bloodcast_native");
+    for package in &packages {
+        for path in &package.link_paths {
+            println!("cargo:rustc-link-search=native={}", path.display());
+        }
+        for library in &package.libs {
+            println!("cargo:rustc-link-lib={library}");
+        }
+    }
+}
+
+fn windows() {
+    let environment = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    assert_eq!(
+        environment, "msvc",
+        "the Windows code needs the MSVC build tools and the Windows SDK"
+    );
+    build_windows("CC", cc::Build::new().file("native/windows/windows.c"))
+        .compile("bloodcast_native");
+    build_windows(
+        "CXX",
+        cc::Build::new()
+            .cpp(true)
+            .files(WINDOWS_SOURCES)
+            .std("c++17")
+            .flag("/EHsc"),
+    )
+    .compile("bloodcast_shell");
+    for library in WINDOWS_LIBRARIES {
+        println!("cargo:rustc-link-lib={library}");
+    }
+    // comctl32 has to load after bc_open has asked for its current version.
+    println!("cargo:rustc-link-arg=/DELAYLOAD:comctl32.dll");
+    println!("cargo:rustc-link-lib=delayimp");
+}
+
+/// The Windows code is written for Clang, so use it unless the environment names a compiler.
+fn build_windows<'a>(variable: &str, build: &'a mut cc::Build) -> &'a mut cc::Build {
+    println!("cargo:rerun-if-env-changed={variable}");
+    if env::var_os(variable).is_none() {
+        build.compiler("clang-cl");
+    }
+    build
+}

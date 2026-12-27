@@ -1,0 +1,36 @@
+[package]
+name = "bloodcast"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+publish = false
+# The Rust tests share the crate's private modules, so src/main.rs includes them.
+autotests = false
+
+[dependencies]
+base64 = "0.23"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+percent-encoding = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+# Integer overflow stops the program in every build, as it does in the Blood version.
+overflow-checks = true

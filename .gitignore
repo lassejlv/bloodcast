@@ -11,3 +11,4 @@ node_modules/
 ._*
 .DS_Store
 dist/
+/target/

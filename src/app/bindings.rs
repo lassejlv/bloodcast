@@ -1,0 +1,198 @@
+use serde::{Deserialize, Serialize};
+
+use crate::app::actions::can_pin;
+use crate::app::native;
+use crate::app::navigation::navigate;
+use crate::app::state::{Page, State};
+use crate::app::toasts::{Tone, toast};
+use crate::search::catalog::{Row, Settings};
+use crate::search::ranking::{lower, remember};
+
+const CTRL: u32 = 1;
+const ALT: u32 = 2;
+const SHIFT: u32 = 4;
+const SUPER: u32 = 8;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Binding {
+    pub(crate) id: String,
+    #[serde(default)]
+    pub(crate) alias: String,
+    #[serde(default)]
+    pub(crate) hotkey: String,
+    #[serde(default)]
+    pub(crate) slot: u32,
+    #[serde(default)]
+    pub(crate) uses: u64,
+}
+
+pub(crate) fn binding(settings: &Settings, id: &str) -> Binding {
+    settings
+        .bindings
+        .iter()
+        .find(|entry| entry.id == id)
+        .cloned()
+        .unwrap_or_else(|| Binding {
+            id: id.to_owned(),
+            ..Binding::default()
+        })
+}
+
+pub(crate) fn put_binding(settings: &mut Settings, entry: &Binding) {
+    settings.bindings.retain(|b| b.id != entry.id);
+    if !entry.alias.is_empty() || !entry.hotkey.is_empty() || entry.uses > 0 {
+        settings.bindings.push(entry.clone());
+    }
+}
+
+pub(crate) fn record_launch(s: &mut State, row: &Row) {
+    if s.page != Page::Home || !can_pin(row) || row.id == "quit" || row.id == "refresh" {
+        return;
+    }
+    let mut entry = binding(&s.settings, &row.id);
+    if entry.uses < 100_000 {
+        entry.uses += 1;
+    }
+    put_binding(&mut s.settings, &entry);
+    remember(&mut s.settings.recent, &row.id, 4);
+    s.save = true;
+}
+
+/// Parses a shortcut into its modifier bits, key code and normalized title.
+pub(crate) fn chord(text: &str) -> Option<(u32, u32, String)> {
+    let text = lower(&text.replace(' ', ""));
+    let (modifiers, key) = text.rsplit_once('+')?;
+    let key = key.to_uppercase();
+    let code = match key.as_bytes() {
+        [byte] if byte.is_ascii_uppercase() || byte.is_ascii_digit() => u32::from(*byte),
+        [_] => return None,
+        _ if cfg!(target_os = "macos") => match key.as_str() {
+            "LEFT" | "←" => 0xF702,
+            "RIGHT" | "→" => 0xF703,
+            "DOWN" | "↓" => 0xF701,
+            "UP" | "↑" => 0xF700,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let mut mods = 0;
+    for part in modifiers.split('+') {
+        let bit = match part {
+            "ctrl" | "control" => CTRL,
+            "option" | "opt" | "alt" => ALT,
+            "shift" => SHIFT,
+            "cmd" | "command" | "super" | "win" => SUPER,
+            _ => return None,
+        };
+        if mods & bit != 0 {
+            return None;
+        }
+        mods |= bit;
+    }
+    if mods & (CTRL | ALT | SUPER) == 0 {
+        return None;
+    }
+    let mac = cfg!(target_os = "macos");
+    let mut title = String::new();
+    if mods & CTRL != 0 {
+        title.push_str("Ctrl+");
+    }
+    if mods & ALT != 0 {
+        title.push_str(if mac { "Option+" } else { "Alt+" });
+    }
+    if mods & SHIFT != 0 {
+        title.push_str("Shift+");
+    }
+    if mods & SUPER != 0 {
+        title.push_str(if mac { "Cmd+" } else { "Super+" });
+    }
+    title.push_str(&key);
+    Some((mods, code, title))
+}
+
+/// The lowest unused slot from 1 to 256, or 0 when all are taken.
+pub(crate) fn free_slot(entries: &[Binding]) -> u32 {
+    (1..=256)
+        .find(|slot| !entries.iter().any(|b| b.slot == *slot))
+        .unwrap_or(0)
+}
+
+pub(crate) fn apply_hotkey(entry: &Binding) -> bool {
+    if entry.hotkey.is_empty() {
+        native::bind(entry.slot, 0, 0);
+        return true;
+    }
+    let Some((mods, code, _)) = chord(&entry.hotkey) else {
+        return false;
+    };
+    native::bind(entry.slot, mods, code) != 0
+}
+
+pub(crate) fn restore_keys(s: &mut State) {
+    let entries = s.settings.bindings.clone();
+    for entry in &entries {
+        if entry.slot == 0 || entry.hotkey.is_empty() {
+            continue;
+        }
+        if !s.catalog.iter().any(|row| row.id == entry.id) {
+            continue;
+        }
+        if !apply_hotkey(entry) {
+            toast(
+                s,
+                Tone::Failure,
+                &format!("Shortcut unavailable: {}", entry.hotkey),
+            );
+        }
+    }
+}
+
+pub(crate) fn configure_key(s: &mut State) {
+    let mut entry = binding(&s.settings, &s.target.id);
+    let value = s.query.trim_ascii();
+    if s.page == Page::Alias {
+        let alias = lower(value);
+        if alias.len() > 32 || alias.contains(' ') {
+            toast(s, Tone::Failure, "Use one word, up to 32 bytes");
+            return;
+        }
+        let taken = |b: &Binding| b.id != entry.id && b.alias == alias;
+        if !alias.is_empty() && s.settings.bindings.iter().any(taken) {
+            toast(s, Tone::Failure, "That alias is already in use");
+            return;
+        }
+        entry.alias = alias;
+    } else if value.is_empty() {
+        if entry.slot != 0 {
+            native::bind(entry.slot, 0, 0);
+        }
+        entry.hotkey.clear();
+        entry.slot = 0;
+    } else {
+        let Some((mods, code, name)) = chord(value) else {
+            toast(s, Tone::Failure, "Try Ctrl+Alt+N or Option+N");
+            return;
+        };
+        if name == entry.hotkey {
+            navigate(s, Page::Home);
+            return;
+        }
+        let slot = free_slot(&s.settings.bindings);
+        if slot == 0 || native::bind(slot, mods, code) == 0 {
+            toast(
+                s,
+                Tone::Failure,
+                "Shortcut in use or unsupported on this desktop",
+            );
+            return;
+        }
+        if entry.slot != 0 {
+            native::bind(entry.slot, 0, 0);
+        }
+        entry.slot = slot;
+        entry.hotkey = name;
+    }
+    put_binding(&mut s.settings, &entry);
+    s.save = true;
+    navigate(s, Page::Home);
+}
