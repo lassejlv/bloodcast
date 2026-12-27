@@ -43,6 +43,11 @@ void panel_hold(BOOL on);
 wchar_t *panel_asset(const wchar_t *file);
 BOOL panel_clipboard(void);
 void panel_clipboard_seen(void);
+// Blood joins paths with slashes. Windows file and icon functions want backslashes.
+static inline void native_slashes(wchar_t *path) {
+    if (!path || wcsstr(path, L"://")) return;
+    for (; *path; ++path) if (*path == L'/') *path = L'\\';
+}
 
 // canvas.cpp draws extension pages and the emoji grid.
 typedef enum { ViewNone, ViewList, ViewGrid, ViewDetail, ViewForm, ViewEmoji } ViewKind;
@@ -84,5 +89,11 @@ void shell_open(void);
 void shell_close(void);
 
 #ifdef __cplusplus
+}
+#include <string>
+static inline std::wstring native_file(std::wstring path) {
+    if (path.find(L"://") == std::wstring::npos)
+        for (wchar_t &c : path) if (c == L'/') c = L'\\';
+    return path;
 }
 #endif

@@ -66,9 +66,9 @@ priv fn draws_pages() -> bool { !(std.os.target() is .Linux) }
 
 priv fn on_windows() -> bool { std.os.target() is .Windows }
 
-// Explorer and the icon functions of Windows only understand backslashes, and std.path joins with slashes.
+// Explorer only understands backslashes, and std.path joins with slashes.
 priv fn system_path(path: str) -> str { if on_windows() { path.replace("/", "\\") } else { path.clone() } }
 
-priv fn path_in(dir: str, name: str) -> str { system_path(std.path.join(dir, name)) }
+priv fn path_in(dir: str, name: str) -> str { std.path.join(dir, name) }
 
 priv fn flag(value: bool) -> u32 { if value { 1 } else { 0 } }

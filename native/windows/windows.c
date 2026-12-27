@@ -213,14 +213,17 @@ static HBITMAP loadImage(const wchar_t *path, int n) {
     IWICBitmapFrameDecode *frame = NULL;
     HBITMAP image = NULL;
     UINT width, height;
-    if (ui.wic &&
-        SUCCEEDED(IWICImagingFactory_CreateDecoderFromFilename(ui.wic, path, NULL, GENERIC_READ,
+    wchar_t *file = path ? _wcsdup(path) : NULL;
+    native_slashes(file);
+    if (ui.wic && file &&
+        SUCCEEDED(IWICImagingFactory_CreateDecoderFromFilename(ui.wic, file, NULL, GENERIC_READ,
                                                               WICDecodeMetadataCacheOnDemand, &decoder)) &&
         SUCCEEDED(IWICBitmapDecoder_GetFrame(decoder, 0, &frame)) &&
         SUCCEEDED(IWICBitmapFrameDecode_GetSize(frame, &width, &height)) && validSize(width, height))
         image = scaledBitmap((IWICBitmapSource *)frame, n, n);
     if (frame) IWICBitmapFrameDecode_Release(frame);
     if (decoder) IWICBitmapDecoder_Release(decoder);
+    free(file);
     return image;
 }
 
@@ -339,7 +342,9 @@ static HICON appIcon(const wchar_t *path) {
     SIZE size = {px(24), px(24)};
     HBITMAP image = NULL;
     HICON icon = NULL;
-    if (SUCCEEDED(SHCreateItemFromParsingName(path, NULL, &IID_IShellItemImageFactory, (void **)&item)) &&
+    wchar_t *file = path ? _wcsdup(path) : NULL;
+    native_slashes(file);
+    if (file && SUCCEEDED(SHCreateItemFromParsingName(file, NULL, &IID_IShellItemImageFactory, (void **)&item)) &&
         SUCCEEDED(IShellItemImageFactory_GetImage(item, size, SIIGBF_ICONONLY, &image))) {
         HBITMAP mask = CreateBitmap(px(24), px(24), 1, 1, NULL);
         icon = CreateIconIndirect(&(ICONINFO){.fIcon = TRUE, .hbmMask = mask, .hbmColor = image});
@@ -347,6 +352,7 @@ static HICON appIcon(const wchar_t *path) {
         DeleteObject(image);
     }
     if (item) IShellItemImageFactory_Release(item);
+    free(file);
     return icon;
 }
 
@@ -360,20 +366,24 @@ static Icon *iconFor(const wchar_t *path, int size, BOOL avatar) {
     icon->path = _wcsdup(path);
     icon->size = size;
     icon->avatar = avatar;
-    if (size && *path) icon->png = loadImage(path, size);
+    wchar_t *filePath = path ? _wcsdup(path) : NULL;
+    native_slashes(filePath);
+    const wchar_t *fileName = filePath ? filePath : L"";
+    if (size && *fileName) icon->png = loadImage(fileName, size);
     if (avatar) {
         if (icon->png) roundAvatar(icon->png);
-    } else if (!icon->png && (!_wcsnicmp(path, L"shell:", 6) || (wcslen(path) > 4 && !_wcsicmp(path + wcslen(path) - 4, L".lnk")))) {
-        icon->shell = appIcon(path);
+    } else if (!icon->png && (!_wcsnicmp(fileName, L"shell:", 6) || (wcslen(fileName) > 4 && !_wcsicmp(fileName + wcslen(fileName) - 4, L".lnk")))) {
+        icon->shell = appIcon(fileName);
     }
     if (!avatar && !icon->png && !icon->shell) {
         SHFILEINFOW file = {0};
         BOOL site = wcsstr(path, L"://") != NULL;
-        if (site || !*path || !SHGetFileInfoW(path, 0, &file, sizeof file, SHGFI_ICON))
+        if (site || !*fileName || !SHGetFileInfoW(fileName, 0, &file, sizeof file, SHGFI_ICON))
             SHGetFileInfoW(site ? L"site.url" : L"file", FILE_ATTRIBUTE_NORMAL, &file, sizeof file,
                            SHGFI_ICON | SHGFI_USEFILEATTRIBUTES);
         icon->shell = file.hIcon;
     }
+    free(filePath);
     return icon;
 }
 

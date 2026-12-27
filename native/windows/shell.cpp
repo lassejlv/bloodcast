@@ -79,7 +79,7 @@ static std::wstring linkTarget(const std::wstring &path) {
     ComPtr<IPersistFile> file;
     wchar_t target[1024] = L"";
     if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) && SUCCEEDED(link.As(&file)) &&
-        SUCCEEDED(file->Load(path.c_str(), STGM_READ))) link->GetPath(target, ARRAYSIZE(target), nullptr, 0);
+        SUCCEEDED(file->Load(native_file(path).c_str(), STGM_READ))) link->GetPath(target, ARRAYSIZE(target), nullptr, 0);
     return target;
 }
 
@@ -89,7 +89,8 @@ static bool within(const std::wstring &path, const std::wstring &folder) {
 
 // Finds what removes the app behind a Start menu link.
 static const Uninstaller *remover(const std::vector<Uninstaller> &list, const std::wstring &link) {
-    std::wstring target = linkTarget(link), title = link.substr(link.find_last_of(L'\\') + 1);
+    std::wstring file = native_file(link);
+    std::wstring target = linkTarget(file), title = file.substr(file.find_last_of(L'\\') + 1);
     if (title.size() > 4) title.resize(title.size() - 4);
     wchar_t windows[MAX_PATH];
     GetWindowsDirectoryW(windows, MAX_PATH);
@@ -400,11 +401,11 @@ extern "C" uint32_t bc_helper(const uint8_t *name, size_t nlen, const uint8_t *i
         std::wstring links = widen((const char *)input, len);
         for (size_t at = 0; at < links.size();) {
             size_t end = std::min(links.find(L'\n', at), links.size());
-            out += remover(list, links.substr(at, end - at)) ? L'1' : L'0';
+            out += remover(list, native_file(links.substr(at, end - at))) ? L'1' : L'0';
             at = end + 1;
         }
         status = Done;
-    } else if (task == "uninstall") status = uninstall(widen((const char *)input, len));
+    } else if (task == "uninstall") status = uninstall(native_file(widen((const char *)input, len)));
     else if (task == "ocr") status = recognize(input, len, &out);
     else if (!task.compare(0, 7, "system:")) status = systemCommand(task.substr(7)) ? Done : Failed;
     else if (task == "answer") {

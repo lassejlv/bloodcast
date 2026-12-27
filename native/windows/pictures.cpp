@@ -299,7 +299,8 @@ static std::shared_ptr<Picture> decode(const std::vector<BYTE> &data, int side) 
 
 static std::vector<BYTE> readFile(const std::wstring &path) {
     std::vector<BYTE> data;
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    std::wstring filePath = native_file(path);
+    HANDLE file = CreateFileW(filePath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     LARGE_INTEGER size;
     if (file == INVALID_HANDLE_VALUE) return data;
     DWORD read = 0;
@@ -371,7 +372,8 @@ static std::vector<BYTE> download(const std::wstring &address) {
 
 static std::shared_ptr<Picture> fileIcon(const std::wstring &path) {
     SHFILEINFOW file = {};
-    if (!SHGetFileInfoW(path.c_str(), 0, &file, sizeof file, SHGFI_ICON | SHGFI_LARGEICON) || !file.hIcon) return nullptr;
+    std::wstring filePath = native_file(path);
+    if (!SHGetFileInfoW(filePath.c_str(), 0, &file, sizeof file, SHGFI_ICON | SHGFI_LARGEICON) || !file.hIcon) return nullptr;
     auto out = std::make_shared<Picture>();
     ComPtr<IWICBitmap> bitmap;
     Frame frame;
