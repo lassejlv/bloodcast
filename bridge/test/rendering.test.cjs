@@ -24,13 +24,17 @@ function command(t, source, context = {}, files = {}) {
     cwd: dir, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, NODE_ENV: "production" },
   });
   t.after(() => bridge.clean(dir, child));
+  // Replies can arrive back to back, so they wait here until a test asks for them.
+  let replies = [];
+  child.on("message", (reply) => { replies.push(reply); child.emit("reply"); });
   const next = async () => {
-    const [reply] = await once(child, "message");
+    while (!replies.length) await once(child, "reply");
+    const reply = replies.shift();
     return { ...reply, view: reply.view && JSON.parse(reply.view) };
   };
   return {
     next,
-    send(request) { const reply = next(); child.send(request); return reply; },
+    send(request) { replies = []; child.send(request); return next(); },
     run() { return this.send({ command: { name: "example", mode: "view" }, manifest: {}, args: {}, entry, assets, state, folder: "sample", ...context }); },
   };
 }
