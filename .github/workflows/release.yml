@@ -49,9 +49,10 @@ jobs:
           # nextver needs every tag and the commits since the last one
           fetch-depth: 0
 
-      - uses: anomalyco/blood/.github/actions/setup-blood@41b020de0f8213cccfbd1d538d937ca0eb4b9c1a # v0.0.24
-        with:
-          cache: 'false'
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default 1.99.0
 
       - name: Install Bun
         run: |
@@ -62,9 +63,9 @@ jobs:
 
       - name: Test
         run: |
-          blood check
-          blood test
-          blood lint bloodcast
+          cargo fmt --check
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo test --locked
           bun install --cwd bridge --frozen-lockfile --ignore-scripts
           (cd bridge && bun test)
 

@@ -287,11 +287,11 @@ fn follow_ups_go_to_the_same_provider_with_the_conversation_and_esc_peels_back_o
 {
     let mut s = state("/", "/");
     s.page = Page::Ask;
-    send_question(&mut s, "openai", "What is Blood?", "What is Blood?");
+    send_question(&mut s, "openai", "What is Rust?", "What is Rust?");
     assert!(s.asking && s.query.is_empty());
     assert_eq!(s.outbox.len(), 1);
     assert_eq!(s.chat_provider, "openai");
-    assert!(s.detail.contains("What is Blood?") && s.detail.contains("Thinking…"));
+    assert!(s.detail.contains("What is Rust?") && s.detail.contains("Thinking…"));
     finish_ask(&mut s, "A language.", "");
     assert!(!s.asking);
     assert_eq!(s.chat.len(), 1);
@@ -306,7 +306,7 @@ fn follow_ups_go_to_the_same_provider_with_the_conversation_and_esc_peels_back_o
     ask_action(&mut s, &row, "Send Follow-up");
     assert!(s.asking);
     assert_eq!(s.outbox.len(), 2);
-    for wanted in ["What is Blood?", "A language.", "Who made it?"] {
+    for wanted in ["What is Rust?", "A language.", "Who made it?"] {
         assert!(s.outbox[1].contains(wanted), "missing {wanted}");
     }
     // typing while it answers doesn't throw the chat away

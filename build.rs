@@ -142,6 +142,11 @@ fn windows() {
     // comctl32 has to load after bc_open has asked for its current version.
     println!("cargo:rustc-link-arg=/DELAYLOAD:comctl32.dll");
     println!("cargo:rustc-link-lib=delayimp");
+    let root = env::var("CARGO_MANIFEST_DIR").expect("Cargo names the package folder");
+    println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
+    println!(
+        "cargo:rustc-link-arg-bins=/MANIFESTINPUT:{root}\\native\\windows\\Bloodcast.manifest"
+    );
 }
 
 /// The Windows code is written for Clang, so use it unless the environment names a compiler.

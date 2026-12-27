@@ -21,7 +21,7 @@ if [[ -z "${BLOODCAST_VERSION:-}" ]]; then
     [[ -n "${CI:-}" ]] || git fetch --quiet --tags
     latest=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
     current=${latest#v}
-    [[ -n "$current" ]] || current=$(sed -n 's/^ *version: "\(.*\)"$/\1/p' package.blood)
+    [[ -n "$current" ]] || current=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
     # nextver reads and bumps a json manifest, so give it a throwaway one
     printf '{"version":"%s"}\n' "$current" > "$work/manifest.json"
     # in actions this also sets the version and tag step outputs

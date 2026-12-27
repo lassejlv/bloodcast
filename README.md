@@ -2,7 +2,7 @@
 
 # Bloodcast
 
-I wanted something like Raycast that isn't tied to one OS, so I'm building it in [Blood](https://github.com/anomalyco/blood).
+I wanted something like Raycast that isn't tied to one OS, so I'm building it in [Rust](https://www.rust-lang.org).
 
 It opens apps, finds files, does math, keeps notes and clipboard history, and runs real Raycast extensions. The launcher is native everywhere: AppKit with Liquid Glass on macOS, GTK on Linux and Win32 with acrylic transparency on Windows.
 
@@ -50,9 +50,9 @@ The [bridge notes](bridge/README.md) have the details.
 
 ## The code
 
-- `src/` is the app itself, all Blood
+- `src/` is the app itself, all Rust
 - `native/` draws the windows on each platform
 - `bridge/` runs Raycast extensions on Bun
-- `tests/` has the Blood tests
+- `tests/` has the Rust tests
 
 Icons are from [Lunicons](https://lunicons.app).

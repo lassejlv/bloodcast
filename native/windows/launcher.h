@@ -51,7 +51,7 @@ void panel_frost(HWND child);
 void panel_extensions(void);
 void panel_clear_managed(void);
 void panel_add_managed(const wchar_t *id, const wchar_t *title, BOOL on);
-// Blood joins paths with slashes. Windows file and icon functions want backslashes.
+// The app joins paths with slashes. Windows file and icon functions want backslashes.
 static inline void native_slashes(wchar_t *path) {
     if (!path || wcsstr(path, L"://")) return;
     for (; *path; ++path) if (*path == L'/') *path = L'\\';
@@ -91,7 +91,7 @@ void tray_refresh(void);
 // shell.cpp
 // Whether another copy runs. That one shows its launcher then.
 BOOL shell_running(void);
-// Asks for the current look of buttons and fields. The manifest that Blood embeds doesn't, so call this before anything else.
+// Asks for the current look of buttons and fields. Bloodcast.manifest doesn't, so call this before anything else.
 void shell_style(void);
 void shell_open(void);
 void shell_close(void);

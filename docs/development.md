@@ -1,8 +1,8 @@
 # Building Bloodcast
 
-You need [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24). Extensions run on [Bun](https://bun.com) 1.5 or newer, and the Mac app needs it to build. Run everything from the repository root.
+You need [Rust](https://rustup.rs) 1.91 or newer. Extensions run on [Bun](https://bun.com) 1.5 or newer, and the Mac app needs it to build. Run everything from the repository root.
 
-If you have [just](https://just.systems), run `just` to see shortcuts for everything below, such as `just ci`, `just run` and `just upgrade 0.0.25`.
+If you have [just](https://just.systems), run `just` to see shortcuts for everything below, such as `just ci` and `just run`.
 
 ## macOS
 
@@ -35,39 +35,27 @@ clang -fobjc-arc -framework Cocoa -framework Carbon tests/macos/ShortcutKeyTests
 On Ubuntu:
 
 ```sh
-sudo apt install clang pkg-config libgtk-3-dev libx11-dev libglib2.0-bin
-export BLOOD_CC="$PWD/linux-cc"
-blood build
+sudo apt install build-essential pkg-config libgtk-3-dev libx11-dev libglib2.0-bin
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
-./bloodcast
+cargo run
 ```
 
 Extensions that use the clipboard need `xclip` or `wl-clipboard`. Reading text from images needs `tesseract-ocr`.
 
 ## Windows
 
-You need Clang, the MSVC build tools and a recent Windows SDK. In a developer shell:
+You need Clang, the MSVC build tools and a recent Windows SDK. Use the MSVC Rust toolchain in a developer shell with `clang-cl` on `PATH`:
 
 ```powershell
-blood build
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
-.\bloodcast.exe
+cargo run
 ```
 
 Reading text from images uses Windows OCR. If that isn't available, Bloodcast falls back to Tesseract on `PATH`.
 
 The launcher fades and slides in, menus and toasts animate, and **Transparency** uses acrylic blur. Reduce Motion and turning transparency off in Windows are respected.
 
-## Rust version
-
-Every `.blood` file has a Rust version next to it with the same name, and [Cargo.toml](../Cargo.toml) and [build.rs](../build.rs) stand in for `package.blood`. It uses the same `native`, `bridge`, `icons` and `data`. `./mac-app`, `just` and the release workflow still build the Blood version.
-
-You need Rust 1.91 or newer and the packages listed above for your system, except Blood. On Linux, `BLOOD_CC` isn't needed. On Windows, use the MSVC toolchain in a developer shell with `clang-cl` on `PATH`.
-
-```sh
-bun install --cwd bridge --frozen-lockfile --ignore-scripts
-cargo run
-```
+## Running without packaging
 
 `cargo run` finds the icons and the bridge by itself. To start `target/release/bloodcast` directly, set `BLOODCAST_ASSETS` to the repository root.
 
@@ -79,24 +67,17 @@ bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile target
 swiftc -target arm64-apple-macos15 -parse-as-library -O native/macos/Assistant.swift -o target/debug/Assistant
 ```
 
-Check a change with:
+## Tests
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
-cargo test --locked --release bench_search -- --ignored --nocapture --test-threads=1
-```
-
-## Tests
-
-```sh
-blood check && blood test && blood lint bloodcast
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
 (cd bridge && bun test)
 ```
 
-On Linux, set `BLOOD_CC` as above first.
+Run the search benchmarks with `cargo test --locked --release bench_search -- --ignored --nocapture --test-threads=1`.
 
 ## Releasing
 
@@ -123,7 +104,7 @@ Keep a backup of the Sparkle key. Without it, installed copies can't update.
 
 ## Finding your way around
 
-Start at [src/main.blood](../src/main.blood).
+Start at [src/main.rs](../src/main.rs).
 
 | Folder | What's in it |
 | --- | --- |
@@ -135,4 +116,4 @@ Start at [src/main.blood](../src/main.blood).
 | [bridge](../bridge) | Runs extensions on Bun, with its own tests |
 | [scripts/macos](../scripts/macos) | Signing, notarizing and packaging |
 
-Blood keeps all the state. The native code draws it and sends input back. The bridge only starts when something needs it, like an extension, the Store, Ollama, cloud AI or encrypted history, and stops after 20 idle seconds.
+The Rust code keeps all the state. The native code draws it and sends input back. The bridge only starts when something needs it, like an extension, the Store, Ollama, cloud AI or encrypted history, and stops after 20 idle seconds.

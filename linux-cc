@@ -1,7 +1,0 @@
-#!/bin/sh
-for arg do
-    case "$arg" in
-        */native/linux/gtk.c|native/linux/gtk.c) exec clang $(pkg-config --cflags gtk+-3.0) "$@" ;;
-    esac
-done
-exec clang "$@"

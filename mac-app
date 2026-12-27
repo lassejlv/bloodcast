@@ -4,10 +4,9 @@ cd "$(dirname "$0")"
 app=dist/Bloodcast.app
 bin="$app/Contents/Resources"
 rm -rf "$app"
-blood pkg fetch
-blood build --opt=z --lto=full
+cargo build --release --locked
 mkdir -p "$bin/icons" "$bin/bridge" "$app/Contents/MacOS"
-cp bloodcast "$app/Contents/MacOS/Bloodcast"
+cp target/release/bloodcast "$app/Contents/MacOS/Bloodcast"
 swiftc -target arm64-apple-macos15 -parse-as-library -O native/macos/Assistant.swift -o "$app/Contents/MacOS/Assistant"
 codesign --force --sign - "$app/Contents/MacOS/Assistant"
 cp icons/*.png "$bin/icons/"

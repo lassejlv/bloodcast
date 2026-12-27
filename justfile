@@ -3,8 +3,6 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 # windows powershell 5.1 ships everywhere, so recipes avoid pwsh-only syntax
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
-# linux needs the gtk-aware clang wrapper
-blood := if os() == "linux" { "BLOOD_CC=" + quote(justfile_directory() / "linux-cc") + " blood" } else { "blood" }
 python := if os() == "windows" { "python" } else { "python3" }
 
 # list recipes
@@ -13,23 +11,25 @@ default:
 
 # typecheck and ownership
 check:
-    {{ blood }} check
+    cargo check --locked --all-targets
 
-# run blood tests, extra args go to blood test (e.g. just test -k emoji)
+# run the rust tests, extra args go to cargo test (e.g. just test emoji)
 test *args:
-    {{ blood }} test {{ args }}
+    cargo test --locked {{ args }}
 
 # lint like CI does
 lint:
-    {{ blood }} lint bloodcast
+    cargo fmt --check
+    cargo clippy --locked --all-targets --all-features -- -D warnings
 
-# apply lint fixes
+# apply lint and formatting fixes
 fix:
-    {{ blood }} lint --fix bloodcast
+    cargo clippy --locked --all-targets --all-features --fix --allow-dirty --allow-staged
+    cargo fmt
 
-# run benchmarks, extra args go to blood bench
+# run benchmarks, extra args go to the test binary
 bench *args:
-    {{ blood }} bench {{ args }}
+    cargo test --locked --release bench_search -- --ignored --nocapture --test-threads=1 {{ args }}
 
 # install bridge dependencies from the lockfile
 bridge-install:
@@ -45,11 +45,11 @@ ci: check test lint bridge-test
 
 # dev build of the binary
 build *args:
-    {{ blood }} build {{ args }}
+    cargo build --locked {{ args }}
 
 # optimized build, same flags as the mac app
 build-release:
-    {{ blood }} build --opt=z --lto=full
+    cargo build --release --locked
 
 # build dist/Bloodcast.app
 [macos]
@@ -63,13 +63,9 @@ run: app
 
 # build and run the binary
 [linux]
-run: build bridge-install
-    ./bloodcast
-
-# build and run the binary
 [windows]
-run: build bridge-install
-    ./bloodcast.exe
+run: bridge-install
+    cargo run --locked
 
 # force kill the app and its helpers, wherever it runs from
 [macos]
@@ -123,37 +119,14 @@ places: (generate "places")
 # regenerate all generated data
 data: emoji places
 
-# check for a newer blood release
-outdated:
-    blood update --check
-
-# move the project to a new blood version (e.g. just upgrade 0.0.25), needs a clean tree
-[unix]
-upgrade version:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    version={{ quote(version) }}
-    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "use a version like 0.0.25, not $version" >&2; exit 1; }
-    blood toolchain install "$version"
-    BLOOD_TOOLCHAIN=local blood rewrite --to "$version" --apply
-    sha=$(git ls-remote https://github.com/anomalyco/blood.git "refs/tags/v$version" | cut -f 1)
-    [[ -n "$sha" ]] || { echo "no v$version tag on anomalyco/blood" >&2; exit 1; }
-    perl -pi -e "s{setup-blood\@[0-9a-f]{40} # v[0-9.]+}{setup-blood\@$sha # v$version}" .github/workflows/release.yml
-    perl -pi -e "s{Blood [0-9]+\.[0-9]+\.[0-9]+\]\(https://github.com/anomalyco/blood/releases/tag/v[0-9.]+\)}{Blood $version](https://github.com/anomalyco/blood/releases/tag/v$version)}" docs/development.md
-    just ci build-release
-    git status --short
-
-# blood has no rewrite or toolchain install on windows yet
-[windows]
-upgrade version:
-    throw "blood rewrite and blood toolchain install don't exist on windows yet, run just upgrade {{ version }} on macOS, linux or WSL"
-
-# remove build output and the old in-repo blood store
+# remove build output
 [unix]
 clean:
-    rm -rf dist bloodcast .blood
+    cargo clean
+    rm -rf dist bloodcast
 
-# remove build output and the old in-repo blood store
+# remove build output
 [windows]
 clean:
-    foreach ($path in 'dist', 'bloodcast.exe', 'bloodcast.pdb', 'bloodcast.lib', 'bloodcast.exp', '.blood') { if (Test-Path $path) { Remove-Item -Recurse -Force $path } }
+    cargo clean
+    foreach ($path in 'dist', 'bloodcast.exe') { if (Test-Path $path) { Remove-Item -Recurse -Force $path } }
