@@ -12,7 +12,7 @@ It opens apps, finds files, does math, keeps notes and clipboard history, and ru
 
 ## Get it
 
-On an Apple silicon Mac running macOS 26 or newer, download the DMG from [Releases](https://github.com/lassejlv/bloodcast/releases/latest) and drag Bloodcast to Applications. It's signed, notarized and updates itself.
+On an Apple silicon Mac running macOS 26 or newer, download the DMG from [Releases](https://github.com/vestergaardtechnology/bloodcast/releases/latest) and drag Bloodcast to Applications. It's signed, notarized and updates itself.
 
 On Linux and Windows you need to [build it yourself](docs/development.md) for now.
 

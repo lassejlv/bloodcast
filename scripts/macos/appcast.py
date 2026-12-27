@@ -8,7 +8,7 @@ from xml.sax.saxutils import escape, quoteattr
 version, archive, signature = sys.argv[1:]
 tag = os.environ.get("TAG") or f"v{version}"
 notes = os.environ.get("RELEASE_NOTES", "").strip() or f"Bloodcast {version}"
-repo = "https://github.com/lassejlv/bloodcast/releases"
+repo = "https://github.com/vestergaardtechnology/bloodcast/releases"
 url = f"{repo}/download/{tag}/{os.path.basename(archive)}"
 
 print(f"""<?xml version="1.0" encoding="utf-8"?>

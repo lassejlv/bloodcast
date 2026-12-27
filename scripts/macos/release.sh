@@ -61,7 +61,7 @@ rm -rf "$out"
 mkdir -p "$out"
 bridge=Bloodcast-extensions-macos-arm64.tar.xz
 tar -cJf "$out/$bridge" -C "$work/bridge" Bridge LICENSES.txt
-printf '%s\n%s\n' "https://github.com/lassejlv/bloodcast/releases/download/v$version/$bridge" \
+printf '%s\n%s\n' "https://github.com/vestergaardtechnology/bloodcast/releases/download/v$version/$bridge" \
     "$(shasum -a 256 "$out/$bridge" | cut -d ' ' -f 1)" > "$app/Contents/Resources/bridge/download.txt"
 
 mkdir -p "$app/Contents/Frameworks" "$app/Contents/Resources/licenses"
