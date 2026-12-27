@@ -64,7 +64,7 @@ priv fn show_panel(mut s: State) needs { Native } {
     Native.show(1)
 }
 
-priv fn use_extensions(mut s: State, on: bool) needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+priv fn use_extensions(mut s: State, on: bool) needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process } {
     if s.settings.extensions != on {
         s.settings.extensions = on
         s.save = true

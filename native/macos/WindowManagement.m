@@ -183,6 +183,12 @@ uint32_t bc_window(uint32_t action) {
     }
 }
 
+// Only Windows needs it. The Mac app has the Assistant for this.
+uint32_t bc_helper(const uint8_t *name, size_t nlen, const uint8_t *input, size_t len, uint8_t *output, size_t cap) {
+    (void)name; (void)nlen; (void)input; (void)len; (void)output; (void)cap;
+    return 2;
+}
+
 uint32_t bc_lock(void) {
     static void (*lock)(void);
     if (!lock) {

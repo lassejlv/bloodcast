@@ -42,7 +42,8 @@ priv fn actions(s: State) -> Vec<str> {
     if can_pin(row) && s.page == .Home {
         labels.push(if s.settings.favorites.contains(row.id) { "Remove from Favorites" } else { "Add to Favorites" })
     }
-    if row.kind == .App || row.kind == .Folder || row.kind == .File {
+    // Store apps on Windows have no file to show.
+    if (row.kind == .App && !row.id.starts_with("shell:")) || row.kind == .Folder || row.kind == .File {
         labels.push("Show in Folder")
         labels.push("Copy Path")
         if row.kind != .App { labels.push("Copy Name") }

@@ -1,0 +1,88 @@
+#pragma once
+#ifndef UNICODE
+#define UNICODE
+#endif
+#ifndef _CRT_SECURE_NO_WARNINGS
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#if defined(__cplusplus) && !defined(NOMINMAX)
+#define NOMINMAX
+#endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#include <stddef.h>
+#include <stdint.h>
+#include <windows.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Sizes at 96 DPI.
+enum { PanelWidth = 704, PanelHeight = 470, PanelHeader = 50, PanelFooter = 34, PanelBody = PanelHeight - PanelHeader - PanelFooter };
+
+typedef struct {
+    HWND window, query;
+    COLORREF bg, ink, muted, selection;
+    BOOL light;
+    int dpi;
+    HFONT body, caption;
+} Look;
+
+// windows.c
+Look panel_look(void);
+void panel_emit(uint32_t code);
+void panel_emit_text(uint32_t code, const wchar_t *text);
+// The window that was in front before the launcher opened.
+HWND panel_target(void);
+void panel_hold(BOOL on);
+wchar_t *panel_asset(const wchar_t *file);
+BOOL panel_clipboard(void);
+void panel_clipboard_seen(void);
+
+// canvas.cpp draws extension pages and the emoji grid.
+typedef enum { ViewNone, ViewList, ViewGrid, ViewDetail, ViewForm, ViewEmoji } ViewKind;
+BOOL canvas_open(void);
+void canvas_close(void);
+void canvas_tidy(void);
+ViewKind canvas_show(uint32_t mode, uint32_t selected, BOOL waiting);
+void canvas_select(uint32_t selected);
+ViewKind canvas_kind(void);
+HWND canvas_window(void);
+BOOL canvas_scroll(WPARAM key);
+BOOL canvas_shortcut(const MSG *msg);
+BOOL canvas_wheel(const MSG *msg);
+
+// form.cpp draws extension forms with native controls.
+// Follows the launcher's theme in buttons, menus and scroll bars that Windows draws.
+void darken(HWND control, const wchar_t *theme);
+void form_hide(void);
+BOOL form_visible(void);
+BOOL form_owns(HWND window);
+void form_focus(void);
+BOOL form_key(const MSG *msg);
+
+// menu.cpp draws the action and filter menus.
+void menu_add(uint32_t index, const wchar_t *title, BOOL filter);
+void menu_show(HWND anchor, BOOL filter, const wchar_t *checked);
+
+// tray.cpp shows menu bar commands in the notification area.
+void tray_close(void);
+// Draws icons again once a picture has arrived.
+void tray_refresh(void);
+
+// shell.cpp
+// Whether another copy runs. That one shows its launcher then.
+BOOL shell_running(void);
+// Asks for the current look of buttons and fields. The manifest that Blood embeds doesn't, so call this before anything else.
+void shell_style(void);
+void shell_open(void);
+void shell_close(void);
+
+#ifdef __cplusplus
+}
+#endif

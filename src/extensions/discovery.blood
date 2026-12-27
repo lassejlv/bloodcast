@@ -44,7 +44,7 @@ priv fn discover(mut s: State) needs { std.sys.Fs } {
         let saved = std.sys.Fs.read_text(std.path.join(s.data, "storage/${dir.name}/metadata.json")) ?? "{}"
         let notes = std.json.decode<Map<str, str>>(saved) ?? Map.new()
         for cmd in manifest.commands {
-            let bar = cmd.mode == "menu-bar" && std.os.target() is .MacOs
+            let bar = cmd.mode == "menu-bar" && draws_pages()
             if cmd.mode != "view" && cmd.mode != "no-view" && !bar { continue }
             if cmd.name.is_empty() || cmd.name.contains("/") || cmd.name.contains("\\") || cmd.name.starts_with(".") { continue }
             let exists = for suffix in [".tsx", ".ts", ".jsx", ".js", "/index.tsx", "/index.ts", "/index.jsx", "/index.js"] {
@@ -61,7 +61,7 @@ priv fn discover(mut s: State) needs { std.sys.Fs } {
                 }
             }
             let icon = if cmd.icon.is_empty() { manifest.icon } else { cmd.icon }
-            let asset = std.path.join(folder, "assets/$icon")
+            let asset = path_in(folder, "assets/$icon")
             if icon.is_empty() || icon.contains("..") || !(std.sys.Fs.exists(asset) ?? false) { asset = "" }
             found.push(Row {
                 id: "${dir.name}/${cmd.name}", title: cmd.title.clone(), subtitle: notes.get_cloned(cmd.name) ?? manifest.title.clone(), icon: asset

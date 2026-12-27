@@ -81,9 +81,9 @@ priv struct Question {
     destructive: bool
 }
 
-// macOS shows forms with native controls. Other platforms list the fields as rows.
+// Forms with native controls need no rows. Linux lists the fields instead.
 priv fn extension_rows(response: Reply) -> Vec<Row> {
-    if response.form && std.os.target() is .MacOs {
+    if response.form && draws_pages() {
         let labels: Vec<str> = []
         for item in response.items { if item.id.starts_with("form-action-") { labels.push(item.title.clone()) } }
         return if labels.is_empty() { [] } else { [Row { id: "form", title: response.title.clone(), kind: .Result, actions: labels }] }

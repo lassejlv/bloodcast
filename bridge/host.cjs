@@ -91,7 +91,7 @@ function run(request) {
   if (command.command.mode === "menu-bar" && !request.configure) {
     saveBar(command, readBar(command) ?? "");
     aside(command, request);
-    return reply({ done: true, message: "Updating the menu bar…", style: "quiet" });
+    return reply({ done: true, message: process.platform === "win32" ? "Updating the notification area…" : "Updating the menu bar…", style: "quiet" });
   }
   const child = start(command, request);
   active = child;

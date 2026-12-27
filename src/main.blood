@@ -9,6 +9,9 @@ priv fn run() -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, st
         std.sys.Stdio.write_out(std.json.encode(installed_apps(home))) catch { std.sys.IoError { .. } => return 1 }
         return 0
     }
+    if args.len() == 2 && args[0] == "--helper" { return helper_worker(args[1]) }
+    // The browser starts this with the answer to a sign-in, and it goes to the copy that waits for it.
+    if args.len() == 2 && args[0] == "--answer" { return pass_answer(args[1]) }
     if !args.is_empty() {
         std.sys.Stdio.write_err_bytes("Usage: bloodcast\n") catch { std.sys.IoError { .. } => return 1 }
         return 2
@@ -41,6 +44,23 @@ priv fn run() -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process, st
     std.sys.Process.ignore_sigpipe()
     event_loop(mut s)
     0
+}
+
+priv fn helper_worker(name: str) -> u8 needs { Native, std.sys.Stdio } {
+    let input = std.sys.Stdio.read_all_bytes(8388608) catch { std.sys.IoError { .. } => return 1 }
+    let storage = std.buf.filled<u8>(1048576, 0)
+    let output = std.buf.slice_u8_mut(mut storage, 0, 1048576)
+    let result = Native.helper(name, input.view_of(), mut output)
+    let len = (result >> 8).to_u64()
+    if len > output.len { return 1 }
+    std.sys.Stdio.write_out(output[0..len]) catch { std.sys.IoError { .. } => return 1 }
+    (result & 255).to_u8()
+}
+
+priv fn pass_answer(url: str) -> u8 needs { Native } {
+    let storage = std.buf.filled<u8>(1, 0)
+    let output = std.buf.slice_u8_mut(mut storage, 0, 1)
+    (Native.helper("answer", url, mut output) & 255).to_u8()
 }
 
 pub fn main() -> u8 {

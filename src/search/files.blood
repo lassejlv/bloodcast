@@ -64,7 +64,7 @@ priv fn walk_files(request: SearchRequest) -> Matches needs { std.sys.Fs, std.sy
             seen += 1
             let points = if wanted(folder, request.filter) { score(entry.name, request.query) } else { 0u64 }
             if !folder && points == 0 { continue }
-            let path = std.path.join(dir, entry.name)
+            let path = path_in(dir, entry.name)
             if folder { queue.push(path.clone()) }
             if points > 0 { consider(mut result, move path, folder, points) }
         }
@@ -141,7 +141,7 @@ priv fn file_rows(s: State) -> Vec<Row> {
         let parent = std.path.parent(item.path) ?? ""
         if parent == s.dir || !wanted(item.folder, s.filter) { continue }
         let name = std.path.file_name(item.path) ?? item.path.clone()
-        let location = std.path.relative(s.dir, parent)
+        let location = system_path(std.path.relative(s.dir, parent))
         let short = if location.len() <= 40 { location.clone() } else { "…/${std.path.file_name(parent) ?? ""}" }
         hits.push(Row {
             id: item.path.clone(), title: name, subtitle: short, group: "In Subfolders"

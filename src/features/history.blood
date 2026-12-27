@@ -97,9 +97,10 @@ priv fn media_action(mut s: State, id: str, label: str) needs { Native, std.sys.
             s.ocr_busy = true
             toast(mut s, .Working, "Recognizing text…")
             let helper = helper_path("Assistant")
-            if !helper.is_empty() {
+            let argv: Vec<str> = if !helper.is_empty() { [helper, "ocr"] } else if on_windows() { [std.sys.Process.self_path() ?? "", "--helper", "ocr"] } else { [] }
+            if !argv.is_empty() {
                 let bytes = std.enc.base64_decode_vec(item.data, .Standard) ?? []
-                request_job(mut s, move Job { kind: "ocr", argv: [helper, "ocr"], input: move bytes })
+                request_job(mut s, move Job { kind: "ocr", argv, input: move bytes, note: item.id.clone() })
                 return
             }
             s.outbox.push("{\"op\":\"ocr\",\"png\":${std.json.encode(item.data)}}")

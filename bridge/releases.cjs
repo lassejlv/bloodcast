@@ -1,8 +1,8 @@
 const fs = require("node:fs");
-const { moveFolder } = require("./folders.cjs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { crc32 } = require("node:zlib");
+const { moveFolder } = require("./folders.cjs");
 
 const receipt = ".bloodcast-release";
 const MiB = 1024 * 1024;

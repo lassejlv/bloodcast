@@ -34,8 +34,21 @@ Package {
             libs: ["gtk-3", "gdk-3", "glib-2.0", "gobject-2.0", "gio-2.0", "gdk_pixbuf-2.0", "X11", "pango-1.0", "cairo", "atk-1.0"]
         }
         windows: Link {
-            c_sources: ["native/windows/windows.c"]
-            libs: ["user32", "gdi32", "shell32", "comctl32", "dwmapi", "ole32", "uxtheme", "windowscodecs", "msimg32", "uuid"]
+            c_sources: [
+                "native/windows/windows.c",
+                "native/windows/canvas.cpp",
+                "native/windows/form.cpp",
+                "native/windows/menu.cpp",
+                "native/windows/pictures.cpp",
+                "native/windows/shell.cpp",
+                "native/windows/tray.cpp"
+            ]
+            libs: [
+                "user32", "gdi32", "shell32", "comctl32", "dwmapi", "ole32", "oleaut32", "uxtheme", "windowscodecs", "msimg32", "uuid",
+                "d2d1", "dwrite", "winhttp", "crypt32", "shlwapi", "advapi32", "powrprof", "setupapi", "cfgmgr32", "uiautomationcore", "windowsapp"
+            ]
+            // comctl32 has to load after bc_open has asked for its current version.
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS", "-Wl,/DELAYLOAD:comctl32.dll"]
         }
     }
 }

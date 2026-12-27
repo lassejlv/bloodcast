@@ -84,7 +84,7 @@ priv fn opened(query: str, s: State) -> Option<Row> {
     let name = after(raw, ["the ", "my ", "min ", "mine ", "mit "]) ?? raw
     for tail in [" please", " app", " application", " folder", " for me", " mappen"] { if name.ends_with(tail) { name = name[..name.len() - tail.len()].trim() } }
     let folder = match name { "downloads" | "overførsler" => "Downloads", "documents" | "dokumenter" => "Documents", "desktop" | "skrivebordet" => "Desktop", "pictures" | "photos folder" | "billeder" => "Pictures", "movies" => "Movies", "music folder" => "Music", _ => "" }
-    if !folder.is_empty() { return .Some(Row { id: std.path.join(s.home, folder), title: folder, kind: .Folder, icon: "folder" }) }
+    if !folder.is_empty() { return .Some(Row { id: path_in(s.home, folder), title: folder, kind: .Folder, icon: "folder" }) }
     let found = s.catalog.filter { row => row.kind != .Snippet && row.kind != .Quicklink && score(row.title, name) >= 700 }
     let ranked = rank(found, name, s.settings, false)
     if ranked.is_empty() { .None } else { .Some(ranked[0].clone()) }

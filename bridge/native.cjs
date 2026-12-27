@@ -36,8 +36,10 @@ async function clipboard(input) {
   const read = input === undefined;
   if (mac) return invoke(read ? "pbpaste" : "pbcopy", [], input, read);
   if (windows) {
-    return powershell(read ? "[Console]::Write((Get-Clipboard -Raw))"
-      : "$text = [Console]::In.ReadToEnd(); if ($text) { Set-Clipboard -Value $text } else { Set-Clipboard -Value $null }", input, read);
+    // Another program can hold the clipboard for a moment.
+    const patient = (step) => `for ($left = 20; ; $left--) { try { ${step}; break } catch { if (!$left) { exit 1 }; Start-Sleep -Milliseconds 50 } }`;
+    return powershell(read ? patient("$text = Get-Clipboard -Raw -ErrorAction Stop") + "; [Console]::Write($text)"
+      : "$text = [Console]::In.ReadToEnd(); if (!$text) { $text = $null }; " + patient("Set-Clipboard -Value $text -ErrorAction Stop"), input, read);
   }
   if (process.env.WAYLAND_DISPLAY) {
     return invoke(read ? "wl-paste" : "wl-copy", read ? ["--no-newline"] : [], input, read);

@@ -2172,6 +2172,11 @@ void bc_grid(const uint8_t *data, size_t len) {
 
 uint32_t bc_emoji_version(void) { return 150; }
 
+uint32_t bc_helper(const uint8_t *name, size_t nlen, const uint8_t *input, size_t len, uint8_t *output, size_t cap) {
+    (void)name; (void)nlen; (void)input; (void)len; (void)output; (void)cap;
+    return 2;
+}
+
 uint32_t bc_related(const uint8_t *word, size_t len, uint8_t *data, size_t cap) {
     (void)word; (void)len; (void)data; (void)cap;
     return 0;

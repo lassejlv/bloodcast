@@ -321,8 +321,8 @@ function createViews(api, send, fail) {
   Action.OpenInBrowser = nativeAction("Open in Browser", "Globe", open);
   Action.Open = nativeAction("Open", "Finder", open);
   Action.OpenWith = nativeAction("Open With", "AppWindow", open);
-  Action.ShowInFinder = nativeAction("Show in Finder", "Finder", ({ path }) => api.showInFinder(path));
-  Action.Trash = nativeAction("Move to Trash", "Trash", async ({ paths, onTrash }) => {
+  Action.ShowInFinder = nativeAction(process.platform === "win32" ? "Show in File Explorer" : "Show in Finder", "Finder", ({ path }) => api.showInFinder(path));
+  Action.Trash = nativeAction(process.platform === "win32" ? "Move to Recycle Bin" : "Move to Trash", "Trash", async ({ paths, onTrash }) => {
     await api.trash(paths);
     await onTrash?.(paths);
   });

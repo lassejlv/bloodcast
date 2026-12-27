@@ -139,7 +139,7 @@ priv fn event_loop(mut s: State)
             .None => {
                 if s.system_command.is_empty() { system = .None }
                 else {
-                    system_due = clock + 120000000000
+                    system_due = clock + 120000000000 * (if on_windows() && !s.uninstalling.is_empty() { 10u64 } else { 1u64 })
                     match start_system(mut s) {
                         .Some(c) => system = .Some(move c)
                         .None => { system = .None; finish_system(mut s, false, "") }
@@ -159,7 +159,7 @@ priv fn event_loop(mut s: State)
                     system_buffer = std.bytes.Bytes.new()
                     let output = try std.sys.PipeChild.close(move c)
                     match output {
-                        .Ok(o) => finish_system(mut s, o.status is .Code(0), o.stderr)
+                        .Ok(o) => finish_system(mut s, o.status is .Code(0), if on_windows() && (o.status is .Code(2)) { "-128" } else { o.stderr })
                         .Err(_) => finish_system(mut s, false, "")
                     }
                 }

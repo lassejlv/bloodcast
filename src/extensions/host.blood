@@ -31,8 +31,13 @@ priv fn pump(mut s: State, mut child: std.sys.PipeChild, mut buffer: std.bytes.B
 // The command that runs extensions, or nothing when it still has to be downloaded.
 priv fn bridge_command(s: State) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     if std.sys.Env.var("BLOODCAST_BRIDGE") is .Some(path) { return [path] }
-    if !(std.os.target() is .MacOs) { return ["bun", std.path.join(s.assets, "bridge/bridge.cjs")] }
-    let built = helper_path("Bridge")
+    let built = helper_path(if on_windows() { "Bridge.exe" } else { "Bridge" })
+    if !(std.os.target() is .MacOs) && built.is_empty() {
+        // The installer of Bun changes PATH only for programs that start later.
+        let own = std.path.join(s.home, ".bun\\bin\\bun.exe")
+        let bun = if on_windows() && (std.sys.Fs.exists(own) ?? false) { own } else { "bun" }
+        return [bun, std.path.join(s.assets, "bridge/bridge.cjs")]
+    }
     if !built.is_empty() { return [built] }
     let lines = (std.sys.Fs.read_text(std.path.join(s.assets, "bridge/download.txt")) ?? "").trim().split("\n")
     if lines.len() != 2 { return [] }

@@ -12,7 +12,9 @@ priv fn open_path(path: str, app: bool, reveal: bool) -> bool needs { std.sys.Pr
             args = ["gio", if app && !reveal { "launch" } else { "open" }, if reveal { std.path.parent(path) ?? path.clone() } else { path.clone() }]
         }
         .Windows => {
-            args = ["explorer.exe", if reveal { "/select,$path" } else { path.clone() }]
+            // Explorer splits web addresses at commas.
+            args = if path.contains("://") { ["rundll32.exe", "url.dll,FileProtocolHandler", path.clone()] }
+                else { ["explorer.exe", if reveal { "/select,${system_path(path)}" } else { system_path(path) }] }
         }
         .Wasm => return false
     }
@@ -192,7 +194,7 @@ priv fn index_updates(mut s: State) {
     s.catalog.push(Row { id: "update", title: "Check for Updates", icon: "arrow-down-circle", keywords: "upgrade version bloodcast" })
 }
 
-priv fn reload(mut s: State) needs { std.sys.Fs, std.sys.Env } {
+priv fn reload(mut s: State) needs { Native, std.sys.Fs, std.sys.Env } {
     s.app_revision += 1
     let catalog = applications(s.home)
     changed_app_keys(mut s, catalog)

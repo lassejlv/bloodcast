@@ -85,7 +85,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         else { refresh(mut s) }
         s.read_due = if unread(s) { std.sys.Clock.now() + 350000000 } else { 0 }
     }
-    if kind == 7 && s.page == .Home && s.filter == 0 && std.os.target() is .MacOs { ask_now(mut s); s.changed = true; return }
+    if kind == 7 && s.page == .Home && s.filter == 0 && draws_pages() { ask_now(mut s); s.changed = true; return }
     if is_compact(s) && ((kind >= 2 && kind <= 4) || kind == 6 || (kind >= 27 && kind <= 30)) {
         s.expanded = true
         s.changed = true

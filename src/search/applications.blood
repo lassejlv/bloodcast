@@ -34,7 +34,7 @@ priv fn scan(mut rows: Vec<InstalledApp>, dir: str, suffix: str, depth: u64, rem
     let entries = std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => return }
     for entry in entries {
         if entry.name.starts_with(".") { continue }
-        let path = std.path.join(dir, entry.name)
+        let path = path_in(dir, entry.name)
         if std.text.lower(entry.name).ends_with(suffix) {
             if suffix == ".desktop" {
                 let text = std.sys.Fs.read_text(path) catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
@@ -49,7 +49,24 @@ priv fn scan(mut rows: Vec<InstalledApp>, dir: str, suffix: str, depth: u64, rem
     }
 }
 
-priv fn installed_apps(home: str) -> Vec<InstalledApp> needs { std.sys.Fs, std.sys.Env } {
+// Windows knows which apps can be removed, and lists the ones from the Store, which have no Start menu links.
+priv fn complete_apps(mut apps: Vec<InstalledApp>) needs { Native } {
+    let storage = std.buf.filled<u8>(1048576, 0)
+    let output = std.buf.slice_u8_mut(mut storage, 0, 1048576)
+    let links: Vec<str> = []
+    for app in apps { links.push(app.id.clone()) }
+    let marks = Native.helper("removable", std.text.join(links, "\n"), mut output)
+    if (marks & 255) == 0 && (marks >> 8).to_u64() == apps.len() {
+        for i in 0..apps.len() { apps[i].removable = output[i] == 49 }
+    }
+    let found = Native.helper("store-apps", "", mut output)
+    let len = (found >> 8).to_u64()
+    if (found & 255) != 0 || len > output.len { return }
+    let extra = std.json.decode<Vec<InstalledApp>>(std.text.from_utf8_lossy(output[0..len])) ?? []
+    for app in extra { if app.title != "Bloodcast" { apps.push(app.clone()) } }
+}
+
+priv fn installed_apps(home: str) -> Vec<InstalledApp> needs { Native, std.sys.Fs, std.sys.Env } {
     let apps: Vec<InstalledApp> = []
     match std.os.target() {
         .MacOs => {
@@ -61,9 +78,10 @@ priv fn installed_apps(home: str) -> Vec<InstalledApp> needs { std.sys.Fs, std.s
         .Windows => {
             for key in ["APPDATA", "ProgramData"] {
                 if std.sys.Env.var(key) is .Some(base) {
-                    scan(mut apps, std.path.join(base, "Microsoft\\Windows\\Start Menu\\Programs"), ".lnk", 4, false)
+                    scan(mut apps, path_in(base, "Microsoft\\Windows\\Start Menu\\Programs"), ".lnk", 4, false)
                 }
             }
+            complete_apps(mut apps)
         }
         .Linux => {
             for dir in ["$home/.local/share/applications", "/usr/local/share/applications", "/usr/share/applications", "/var/lib/flatpak/exports/share/applications", "/var/lib/snapd/desktop/applications"] {
@@ -94,7 +112,7 @@ priv fn append_apps(mut catalog: Vec<Row>, apps: Vec<InstalledApp>) {
     }
 }
 
-priv fn applications(home: str) -> Vec<Row> needs { std.sys.Fs, std.sys.Env } {
+priv fn applications(home: str) -> Vec<Row> needs { Native, std.sys.Fs, std.sys.Env } {
     let result = builtins()
     result.append_cloned(system_rows())
     result.append_cloned(window_rows())

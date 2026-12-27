@@ -116,7 +116,13 @@ priv fn finish_job(mut s: State, job: Job, code: u8, text: str) needs { std.sys.
             }
             finish_ask(mut s, text.trim(), if code == 0 { "No answer returned." } else if code == 2 { "Turn on Apple Intelligence or use Ollama." } else { "Couldn’t answer on this Mac. Try a shorter question." })
         }
-        "ocr" => finish_ocr(mut s, text.trim(), "No readable text was found.")
+        "ocr" => {
+            // Without a language pack Windows can't read images itself, but Tesseract might.
+            if code == 2 && on_windows() {
+                for item in s.media { if item.id == job.note { s.outbox.push("{\"op\":\"ocr\",\"png\":${std.json.encode(item.data)}}"); return } }
+            }
+            finish_ocr(mut s, text.trim(), "No readable text was found.")
+        }
         "rates" => finish_rates(mut s, if code == 0 { text.clone() } else { "" })
         "runtime" => {
             s.fetching = false

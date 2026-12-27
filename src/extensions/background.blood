@@ -18,7 +18,9 @@ priv fn interval_seconds(text: str) -> u64 {
 
 priv fn runs_alone(row: Row) -> bool { row.kind == .Extension && (row.bar || row.every > 0) }
 
-priv fn stop_label(row: Row) -> str { if row.bar { "Remove from Menu Bar" } else { "Turn Off Background Refresh" } }
+priv fn stop_label(row: Row) -> str {
+    if !row.bar { "Turn Off Background Refresh" } else if on_windows() { "Remove from Notification Area" } else { "Remove from Menu Bar" }
+}
 
 priv fn background_request(mut s: State, op: str, id: str, extra: str) {
     s.outbox.push("{\"op\":\"$op\",\"id\":${std.json.encode(id)},\"light\":${s.settings.light}$extra}")

@@ -53,7 +53,7 @@ priv fn render(s: State) needs { Native } {
     Native.compact(flag(compact))
     Native.view(if s.page == .Plugin { s.view.data } else { "" })
     Native.masked(flag((s.page == .Plugin && s.view.secret) || (s.page == .Arguments && s.fields[s.field].kind == "password")))
-    let filter = if s.page == .Home && s.filter == 0 && std.os.target() is .MacOs { "Ask AI" } else { filter_label(s) }
+    let filter = if s.page == .Home && s.filter == 0 && draws_pages() { "Ask AI" } else { filter_label(s) }
     Native.begin(flag(s.settings.light), flag(s.settings.glass), navigation_depth(s), s.query, placeholder(s), filter)
     if s.page == .Plugin && s.columns > 0 {
         Native.layout(3, "", "", "${s.columns}")
@@ -79,7 +79,7 @@ priv fn render(s: State) needs { Native } {
     let shown = if s.page != .Emoji { s.rows.len() } else if s.columns > 0 { 0u64 } else if s.rows.len() > 200 { 200u64 } else { s.rows.len() }
     for i in 0..shown {
         let row = s.rows[i]
-        let label = if !row.group.is_empty() { row.group.clone() } else if s.page == .Home { "Results" } else if s.page == .Plugin && std.os.target() is .MacOs { "" } else { page_name(s) }
+        let label = if !row.group.is_empty() { row.group.clone() } else if s.page == .Home { "Results" } else if s.page == .Plugin && draws_pages() { "" } else { page_name(s) }
         let group = if label != last && s.columns == 0 { label.clone() } else { "" }
         last = label
         let icon = row.icon.clone()

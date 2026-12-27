@@ -1,28 +1,17 @@
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
 #define COBJMACROS
-#ifndef _WIN32_WINNT
-#define _WIN32_WINNT 0x0A00
-#endif
-#include <stdint.h>
-#include <stddef.h>
+#include "launcher.h"
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 #include <wctype.h>
-#include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <richedit.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <uxtheme.h>
 #include <wincodec.h>
-
-#ifdef _MSC_VER
-#pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
-#endif
 
 typedef struct Event {
     struct Event *next;
@@ -33,6 +22,8 @@ typedef struct Event {
 typedef struct Row {
     uint32_t index, rgb;
     wchar_t *title, *sub, *meta, *icon, *avatar;
+    // A calculator answer: the question, its note, the answer and its note.
+    wchar_t *card[4];
     struct Row *next;
 } Row;
 
@@ -49,14 +40,15 @@ typedef struct {
     DWORD pid, thread;
 } Target;
 
-enum { Width = 704, Height = 470, Header = 50, Footer = 34, Split = 296, NoteLimit = 1048576 };
+enum { Width = PanelWidth, Height = PanelHeight, Header = PanelHeader, Footer = PanelFooter, Split = 296, NoteLimit = 1048576 };
+enum { CardHeight = 107, CardInset = 16, CardGap = 6 };
 enum { MaxBindings = 256, RichLimit = 4 * 1024 * 1024, MaxPixels = 16 * 1024 * 1024 };
 enum { DarkMode = 20, CornerPreference = 33, BackdropType = 38, NoBackdrop = 1, Acrylic = 3 };
 enum { ToastGap = 12, ToastText = 420, ToastFailure = 2, ToastWorking = 3 };
 static const wchar_t panelClass[] = L"BloodcastLauncher", toastClass[] = L"BloodcastToast";
 static struct {
     HWND window, query, back, filter, list, detail, status, primary, actions, heading, metadata, previous;
-    HWND dialog, note, hintLabel, picture, grid, brand, toast;
+    HWND dialog, note, hintLabel, picture, grid, brand, toast, page;
     wchar_t *toastText;
     uint32_t toastTone;
     int toastStep;
@@ -77,8 +69,8 @@ static struct {
     HBITMAP logo, mark, arrow, store;
     uint32_t cancel, mode;
     BOOL confirming, doubleClick, split, loading;
-    HMENU menu;
-    HFONT search, title, body, small, key;
+    ViewKind view;
+    HFONT search, title, body, fine, key, answer, smallAnswer;
     HBRUSH paper;
     COLORREF bg, ink, muted, hint, selection, quiet;
     int dpi, top;
@@ -131,6 +123,39 @@ static void emit(uint32_t code) {
     }
     enqueue(event);
 }
+
+static void rememberForeground(HWND window);
+
+Look panel_look(void) {
+    return (Look){ui.window, ui.query, ui.bg, ui.ink, ui.muted, ui.selection, ui.bg == RGB(255,255,255), ui.dpi, ui.body, ui.fine};
+}
+
+void panel_emit(uint32_t code) { emit(code); }
+
+void panel_emit_text(uint32_t code, const wchar_t *text) {
+    size_t len = wcslen(text);
+    Event *event = calloc(1, sizeof *event + (len + 1) * sizeof(wchar_t));
+    if (!event) return;
+    event->code = code;
+    memcpy(event->text, text, len * sizeof(wchar_t));
+    enqueue(event);
+}
+
+HWND panel_target(void) { return ui.visible ? ui.previous : GetForegroundWindow(); }
+
+// Keeps the launcher open while something else takes the keyboard for a moment.
+void panel_hold(BOOL on) { ui.confirming = on; }
+
+// Another program can hold the clipboard for a moment.
+BOOL panel_clipboard(void) {
+    for (int i = 0; i < 20; ++i) {
+        if (OpenClipboard(ui.window)) return TRUE;
+        Sleep(10);
+    }
+    return FALSE;
+}
+
+void panel_clipboard_seen(void) { ui.sequence = GetClipboardSequenceNumber(); }
 
 uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
     if (!ui.window || !slot || slot > MaxBindings) return 0;
@@ -199,21 +224,32 @@ static HBITMAP loadImage(const wchar_t *path, int n) {
     return image;
 }
 
-static HBITMAP asset(const wchar_t *file, int size) {
-    wchar_t path[MAX_PATH];
-    DWORD len = GetEnvironmentVariableW(L"BLOODCAST_ASSETS", path, ARRAYSIZE(path));
+wchar_t *panel_asset(const wchar_t *file) {
+    enum { Limit = 1024 };
+    wchar_t *path = calloc(Limit, sizeof *path);
+    if (!path) return NULL;
+    DWORD len = GetEnvironmentVariableW(L"BLOODCAST_ASSETS", path, Limit);
     if (!len) {
-        len = GetModuleFileNameW(NULL, path, ARRAYSIZE(path));
-        if (!len || len >= ARRAYSIZE(path)) return NULL;
-        wchar_t *slash = wcsrchr(path, L'\\');
-        if (!slash) return NULL;
-        *slash = 0;
-        len = (DWORD)(slash - path);
+        len = GetModuleFileNameW(NULL, path, Limit);
+        wchar_t *slash = len && len < Limit ? wcsrchr(path, L'\\') : NULL;
+        len = slash ? (DWORD)(slash - path) : Limit;
     }
-    if (len >= ARRAYSIZE(path) || len + 8 + wcslen(file) > ARRAYSIZE(path)) return NULL;
-    memcpy(path + len, L"\\icons\\", 7 * sizeof(wchar_t));
-    memcpy(path + len + 7, file, (wcslen(file) + 1) * sizeof(wchar_t));
-    return loadImage(path, px(size));
+    if (len + wcslen(file) + 2 > Limit) {
+        free(path);
+        return NULL;
+    }
+    path[len] = L'\\';
+    memcpy(path + len + 1, file, (wcslen(file) + 1) * sizeof(wchar_t));
+    return path;
+}
+
+static HBITMAP asset(const wchar_t *file, int size) {
+    wchar_t name[64] = L"icons\\";
+    wcscat_s(name, ARRAYSIZE(name), file);
+    wchar_t *path = panel_asset(name);
+    HBITMAP image = path ? loadImage(path, px(size)) : NULL;
+    free(path);
+    return image;
 }
 
 static void drawBitmap(HDC dc, HBITMAP image, int x, int y, int size) {
@@ -297,6 +333,23 @@ static void releaseIcon(Icon *icon) {
     *icon = (Icon){0};
 }
 
+// Store apps have no file to take an icon from, and links would get an arrow.
+static HICON appIcon(const wchar_t *path) {
+    IShellItemImageFactory *item = NULL;
+    SIZE size = {px(24), px(24)};
+    HBITMAP image = NULL;
+    HICON icon = NULL;
+    if (SUCCEEDED(SHCreateItemFromParsingName(path, NULL, &IID_IShellItemImageFactory, (void **)&item)) &&
+        SUCCEEDED(IShellItemImageFactory_GetImage(item, size, SIIGBF_ICONONLY, &image))) {
+        HBITMAP mask = CreateBitmap(px(24), px(24), 1, 1, NULL);
+        icon = CreateIconIndirect(&(ICONINFO){.fIcon = TRUE, .hbmMask = mask, .hbmColor = image});
+        DeleteObject(mask);
+        DeleteObject(image);
+    }
+    if (item) IShellItemImageFactory_Release(item);
+    return icon;
+}
+
 static Icon *iconFor(const wchar_t *path, int size, BOOL avatar) {
     for (unsigned i = 0; i < ARRAYSIZE(ui.icons); ++i) {
         Icon *icon = &ui.icons[i];
@@ -310,7 +363,10 @@ static Icon *iconFor(const wchar_t *path, int size, BOOL avatar) {
     if (size && *path) icon->png = loadImage(path, size);
     if (avatar) {
         if (icon->png) roundAvatar(icon->png);
-    } else if (!icon->png) {
+    } else if (!icon->png && (!_wcsnicmp(path, L"shell:", 6) || (wcslen(path) > 4 && !_wcsicmp(path + wcslen(path) - 4, L".lnk")))) {
+        icon->shell = appIcon(path);
+    }
+    if (!avatar && !icon->png && !icon->shell) {
         SHFILEINFOW file = {0};
         BOOL site = wcsstr(path, L"://") != NULL;
         if (site || !*path || !SHGetFileInfoW(path, 0, &file, sizeof file, SHGFI_ICON))
@@ -328,8 +384,16 @@ static void rounded(HDC dc, RECT r, COLORREF color, int radius) {
     RoundRect(dc, r.left, r.top, r.right + 1, r.bottom + 1, px(radius * 2), px(radius * 2));
 }
 
+// Extensions bring pictures of their own. Everything else shows the icon Windows has for it.
+static BOOL isPicture(const wchar_t *path) {
+    const wchar_t *dot = wcsrchr(path, L'.');
+    static const wchar_t *kinds[] = {L".png", L".jpg", L".jpeg", L".webp", L".ico", L".gif"};
+    for (size_t i = 0; dot && i < ARRAYSIZE(kinds); ++i) if (!_wcsicmp(dot, kinds[i])) return TRUE;
+    return FALSE;
+}
+
 static void drawIcon(HDC dc, const Row *row, int x, int y, int tile) {
-    int n = row->rgb ? MulDiv(tile, 17, 24) : (ui.mode == 1 || ui.mode == 3) ? tile : 0;
+    int n = row->rgb ? MulDiv(tile, 17, 24) : ui.mode == 1 || ui.mode == 3 || isPicture(row->icon) ? tile : 0;
     Icon *icon = iconFor(row->icon, n, FALSE);
     if (icon->png) {
         uint32_t rgb = row->rgb;
@@ -355,11 +419,46 @@ static void label(HDC dc, RECT r, HFONT font, COLORREF color, const wchar_t *tex
     DrawTextW(dc, text, -1, &r, DT_NOPREFIX | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | align);
 }
 
+// The largest size that fits, on two lines when none does.
+static void drawAnswer(HDC dc, RECT r, const wchar_t *text) {
+    HFONT font = measure(dc, ui.answer, text) <= r.right - r.left ? ui.answer : ui.smallAnswer;
+    BOOL wraps = measure(dc, font, text) > r.right - r.left;
+    if (!wraps) {
+        label(dc, r, font, ui.ink, text, DT_CENTER);
+        return;
+    }
+    InflateRect(&r, 0, px(8));
+    SelectObject(dc, font);
+    SetTextColor(dc, ui.ink);
+    DrawTextW(dc, text, -1, &r, DT_NOPREFIX | DT_CENTER | DT_WORDBREAK | DT_END_ELLIPSIS | DT_EDITCONTROL);
+}
+
+static void drawCard(HDC dc, RECT r, const Row *row, BOOL selected) {
+    r.left += px(CardInset - 8);
+    r.right -= px(CardInset - 8);
+    r.bottom -= px(CardGap);
+    rounded(dc, r, selected ? ui.selection : ui.quiet, 10);
+    int middle = (r.left + r.right) / 2;
+    for (int side = 0; side < 2; ++side) {
+        RECT half = {side ? middle : r.left, r.top + px(26), side ? r.right : middle, r.top + px(62)};
+        InflateRect(&half, -px(20), 0);
+        drawAnswer(dc, half, row->card[side * 2]);
+        half.top = r.top + px(68);
+        half.bottom = half.top + px(18);
+        label(dc, half, ui.body, ui.muted, row->card[side * 2 + 1], DT_CENTER);
+    }
+    label(dc, (RECT){middle - px(14), r.top, middle + px(14), r.bottom - px(6)}, ui.search, ui.muted, L"\u2192", DT_CENTER);
+}
+
 static void drawRow(HDC dc, RECT r, const Row *row, BOOL selected) {
     if (!row) return;
+    if (row->card[0]) {
+        drawCard(dc, r, row, selected);
+        return;
+    }
     if (!row->icon) {
         r.left += px(7);
-        label(dc, r, ui.small, ui.muted, row->title, DT_LEFT);
+        label(dc, r, ui.fine, ui.muted, row->title, DT_LEFT);
         return;
     }
     if (selected) rounded(dc, r, ui.selection, 8);
@@ -375,8 +474,8 @@ static void drawRow(HDC dc, RECT r, const Row *row, BOOL selected) {
     if (*row->meta) {
         RECT meta = r;
         int limit = ui.split ? px(70) : px(200);
-        meta.left = r.right - min(limit, measure(dc, ui.small, row->meta) + px(3));
-        label(dc, meta, ui.small, ui.muted, row->meta, DT_LEFT);
+        meta.left = r.right - min(limit, measure(dc, ui.fine, row->meta) + px(3));
+        label(dc, meta, ui.fine, ui.muted, row->meta, DT_LEFT);
         r.right = meta.left - px(14);
     }
     if (ui.mode == 1 && *row->sub) {
@@ -386,13 +485,18 @@ static void drawRow(HDC dc, RECT r, const Row *row, BOOL selected) {
         label(dc, top, ui.title, ui.ink, row->title, DT_LEFT);
         r.top = top.bottom;
         r.bottom -= px(7);
-        label(dc, r, ui.small, ui.muted, row->sub, DT_LEFT);
+        label(dc, r, ui.fine, ui.muted, row->sub, DT_LEFT);
         return;
     }
     int width = measure(dc, ui.title, row->title);
     label(dc, r, ui.title, ui.ink, row->title, DT_LEFT);
     r.left += width + px(9);
-    if (r.right - r.left >= px(32)) label(dc, r, ui.small, ui.muted, row->sub, DT_LEFT);
+    if (r.right - r.left >= px(32)) label(dc, r, ui.fine, ui.muted, row->sub, DT_LEFT);
+}
+
+// A plain Enter belongs to the fields of a form.
+static BOOL needsControl(HWND control) {
+    return control == ui.actions || (control == ui.primary && ui.view == ViewForm);
 }
 
 static const wchar_t *shortcut(HWND control) {
@@ -420,7 +524,7 @@ static void drawControl(HDC dc, RECT r, HWND control, UINT state) {
             drawBitmap(dc, ui.store, r.left + px(2), y + px(2), px(14));
             r.left += px(26);
         }
-        label(dc, r, ui.small, ui.muted, text, DT_LEFT);
+        label(dc, r, ui.fine, ui.muted, text, DT_LEFT);
         return;
     }
     if (state & (ODS_SELECTED | ODS_HOTLIGHT))
@@ -436,13 +540,13 @@ static void drawControl(HDC dc, RECT r, HWND control, UINT state) {
     const wchar_t *key = shortcut(control);
     if (*key) {
         r.right = keycap(dc, r, key);
-        if (control == ui.actions) {
+        if (needsControl(control)) {
             r.right -= px(3);
             r.right = keycap(dc, r, L"Ctrl");
         }
         r.right -= px(7);
     }
-    label(dc, r, control == ui.filter ? ui.body : ui.small,
+    label(dc, r, control == ui.filter ? ui.body : ui.fine,
           control == ui.primary ? ui.ink : ui.muted, text, DT_CENTER);
 }
 
@@ -486,6 +590,7 @@ static void freeRow(Row *row) {
     free(row->meta);
     free(row->icon);
     free(row->avatar);
+    for (int i = 0; i < 4; ++i) free(row->card[i]);
     free(row);
 }
 
@@ -564,7 +669,7 @@ static LRESULT gridNotify(NMHDR *notify) {
         SetBkMode(dc, TRANSPARENT);
         r.top = pos.y + px(54);
         InflateRect(&r, -px(4), 0);
-        label(dc, r, ui.small, ui.ink, row->title, DT_CENTER);
+        label(dc, r, ui.fine, ui.ink, row->title, DT_CENTER);
         RestoreDC(dc, saved);
         return CDRF_SKIPDEFAULT;
     }
@@ -699,6 +804,24 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
     else SetTimer(ui.toast, 1, tone == ToastFailure ? 5000 : 2500, NULL);
 }
 
+static void panelFocus(void) {
+    if (ui.view == ViewForm) form_focus();
+    else SetFocus(ui.view == ViewDetail ? canvas_window() : ui.query);
+}
+
+static void homeMenu(void) {
+    HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, 26, L"New Note\tCtrl+N");
+    AppendMenuW(menu, MF_STRING, 8, L"Settings…\tCtrl+,");
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(menu, MF_STRING, 11, L"Quit Bloodcast\tCtrl+Q");
+    RECT rect;
+    GetWindowRect(ui.brand, &rect);
+    UINT choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, rect.left, rect.bottom + px(6), 0, ui.window, NULL);
+    DestroyMenu(menu);
+    if (choice) emit(choice);
+}
+
 static LRESULT CALLBACK panelProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
     case WM_NOTIFY:
@@ -722,10 +845,14 @@ static LRESULT CALLBACK panelProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
         if ((HWND)l == ui.query && HIWORD(w) == EN_CHANGE) emit(1);
         if (HIWORD(w) == BN_CLICKED) {
             if ((HWND)l == ui.back) emit(5);
-            if ((HWND)l == ui.filter) emit(33);
+            if ((HWND)l == ui.filter) {
+                wchar_t name[16];
+                emit(GetWindowTextW(ui.filter, name, ARRAYSIZE(name)) && !wcscmp(name, L"Ask AI") ? 7 : 33);
+            }
             if ((HWND)l == ui.primary) emit(4);
             if ((HWND)l == ui.actions) emit(6);
-            SetFocus(ui.query);
+            if ((HWND)l == ui.brand) homeMenu();
+            panelFocus();
         }
         return 0;
     case WM_MEASUREITEM:
@@ -795,6 +922,8 @@ static void theme(BOOL light) {
     }
     BOOL dark = !light;
     DwmSetWindowAttribute(ui.window, DarkMode, &dark, sizeof dark);
+    HWND scrolling[] = {ui.list, ui.detail, ui.grid};
+    for (size_t i = 0; i < ARRAYSIZE(scrolling); ++i) if (scrolling[i]) darken(scrolling[i], L"DarkMode_Explorer");
 }
 
 static BOOL backdrop(BOOL enable) {
@@ -824,6 +953,9 @@ static void CALLBACK foregroundChanged(HWINEVENTHOOK hook, DWORD event, HWND win
 }
 
 void bc_close(void) {
+    tray_close();
+    shell_close();
+    canvas_close();
     if (ui.foregroundHook) UnhookWinEvent(ui.foregroundHook);
     if (ui.hotkey) UnregisterHotKey(ui.window, 1);
     for (UINT i = 0; i < MaxBindings; ++i)
@@ -839,7 +971,6 @@ void bc_close(void) {
     clearRows();
     UnregisterClassW(panelClass, GetModuleHandleW(NULL));
     UnregisterClassW(toastClass, GetModuleHandleW(NULL));
-    if (ui.menu) DestroyMenu(ui.menu);
     free(ui.cue);
     while (ui.first) {
         Event *next = ui.first->next;
@@ -854,8 +985,10 @@ void bc_close(void) {
     DeleteObject(ui.search);
     DeleteObject(ui.title);
     DeleteObject(ui.body);
-    DeleteObject(ui.small);
+    DeleteObject(ui.fine);
     DeleteObject(ui.key);
+    DeleteObject(ui.answer);
+    DeleteObject(ui.smallAnswer);
     if (ui.wic) IWICImagingFactory_Release(ui.wic);
     if (ui.com) CoUninitialize();
     BufferedPaintUnInit();
@@ -863,7 +996,10 @@ void bc_close(void) {
 }
 
 uint32_t bc_open(void) {
-    SetProcessDPIAware();
+    if (shell_running()) return 0;
+    shell_style();
+    // Sizes are worked out once, for the main display. Windows scales the launcher on others.
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
     ui.png = RegisterClipboardFormatW(L"PNG");
     ui.mimePng = RegisterClipboardFormatW(L"image/png");
     HDC screen = GetDC(NULL);
@@ -899,8 +1035,10 @@ uint32_t bc_open(void) {
     ui.search = font(17, FW_NORMAL);
     ui.title = font(13, FW_MEDIUM);
     ui.body = font(13, FW_NORMAL);
-    ui.small = font(12, FW_NORMAL);
+    ui.fine = font(12, FW_NORMAL);
     ui.key = font(11, FW_NORMAL);
+    ui.answer = font(26, FW_MEDIUM);
+    ui.smallAnswer = font(18, FW_MEDIUM);
     ui.query = child(L"EDIT", L"", ES_AUTOHSCROLL | WS_VISIBLE, ui.search);
     INITCOMMONCONTROLSEX controls = {.dwSize = sizeof controls, .dwICC = ICC_LISTVIEW_CLASSES};
     InitCommonControlsEx(&controls);
@@ -914,17 +1052,19 @@ uint32_t bc_open(void) {
     ui.detail = child(L"EDIT", L"", ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, ui.body);
     ui.picture = child(L"STATIC", L"", SS_BITMAP | SS_CENTERIMAGE, ui.body);
     ui.heading = child(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS | SS_CENTERIMAGE, ui.search);
-    ui.metadata = child(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS | SS_CENTERIMAGE, ui.small);
-    ui.status = child(L"STATIC", L"", SS_OWNERDRAW | WS_VISIBLE, ui.small);
-    ui.brand = child(L"STATIC", L"Bloodcast", SS_OWNERDRAW, ui.small);
-    ui.back = child(L"BUTTON", L"Back", BS_OWNERDRAW, ui.small);
-    ui.filter = child(L"BUTTON", L"", BS_OWNERDRAW, ui.small);
-    ui.primary = child(L"BUTTON", L"", BS_OWNERDRAW, ui.small);
-    ui.actions = child(L"BUTTON", L"Actions", BS_OWNERDRAW, ui.small);
+    ui.metadata = child(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS | SS_CENTERIMAGE, ui.fine);
+    ui.status = child(L"STATIC", L"", SS_OWNERDRAW | WS_VISIBLE, ui.fine);
+    ui.page = child(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS | SS_CENTERIMAGE, ui.search);
+    ui.brand = child(L"BUTTON", L"Bloodcast", BS_OWNERDRAW, ui.fine);
+    ui.back = child(L"BUTTON", L"Back", BS_OWNERDRAW, ui.fine);
+    ui.filter = child(L"BUTTON", L"", BS_OWNERDRAW, ui.fine);
+    ui.primary = child(L"BUTTON", L"", BS_OWNERDRAW, ui.fine);
+    ui.actions = child(L"BUTTON", L"Actions", BS_OWNERDRAW, ui.fine);
     if (!ui.query || !ui.grid || !ui.gridImages || !ui.list || !ui.detail || !ui.picture || !ui.heading ||
         !ui.metadata || !ui.status ||
-        !ui.back || !ui.filter || !ui.primary || !ui.actions ||
+        !ui.back || !ui.filter || !ui.primary || !ui.actions || !ui.page || !canvas_open() ||
         !SetWindowSubclass(ui.list, listProc, 1, 0) || !SetWindowSubclass(ui.query, editProc, 1, 0)) goto fail;
+    theme(FALSE);
     SendMessageW(ui.query, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
     MoveWindow(ui.heading, px(Split + 18), px(Header + 14), px(Width - Split - 36), px(26), FALSE);
     MoveWindow(ui.picture, px(Split + 18), px(Header + 52), px(Width - Split - 36),
@@ -937,34 +1077,12 @@ uint32_t bc_open(void) {
     if (RegisterHotKey(ui.window, 1, alt, VK_SPACE)) flags |= 2;
     else if (RegisterHotKey(ui.window, 1, alt | MOD_CONTROL, VK_SPACE)) flags |= 10;
     ui.hotkey = flags & 2;
+    shell_open();
     ui.foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL, foregroundChanged,
                                         0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     return flags;
 fail:
     bc_close();
-    return 0;
-}
-
-void bc_sign_in(const uint8_t *url, size_t len, const uint8_t *scheme, size_t scheme_len) {
-    (void)url;
-    (void)len;
-    (void)scheme;
-    (void)scheme_len;
-}
-
-void bc_view(const uint8_t *data, size_t len) {
-    (void)data;
-    (void)len;
-}
-
-void bc_detail(const uint8_t *data, size_t len) {
-    (void)data;
-    (void)len;
-}
-
-uint32_t bc_selection(uint8_t *text, size_t cap) {
-    (void)text;
-    (void)cap;
     return 0;
 }
 
@@ -984,19 +1102,6 @@ void bc_masked(uint32_t on) {
     if ((WPARAM)SendMessageW(ui.query, EM_GETPASSWORDCHAR, 0, 0) == mark) return;
     SendMessageW(ui.query, EM_SETPASSWORDCHAR, mark, 0);
     InvalidateRect(ui.query, NULL, TRUE);
-}
-
-void bc_bar_host(const uint8_t *argv, size_t len, uint32_t light) {
-    (void)argv;
-    (void)len;
-    (void)light;
-}
-
-void bc_bar(const uint8_t *id, size_t len, const uint8_t *view, size_t view_len) {
-    (void)id;
-    (void)len;
-    (void)view;
-    (void)view_len;
 }
 
 void bc_compact(uint32_t on) {
@@ -1025,8 +1130,13 @@ void bc_show(uint32_t visible) {
     int y = r.top + max(0, MulDiv(r.bottom - r.top, 38, 100) - px(Height) / 2);
     SetWindowPos(ui.window, HWND_TOPMOST, x, y, px(Width), px(panelHeight()), SWP_SHOWWINDOW);
     moveToast();
-    SetForegroundWindow(ui.window);
-    SetFocus(ui.query);
+    if (!SetForegroundWindow(ui.window) || GetForegroundWindow() != ui.window) {
+        // Windows keeps programs that didn't get the last input in the background. An empty one counts, too.
+        INPUT nothing = {.type = INPUT_MOUSE};
+        SendInput(1, &nothing, sizeof nothing);
+        SetForegroundWindow(ui.window);
+    }
+    panelFocus();
 }
 
 typedef struct {
@@ -1167,7 +1277,17 @@ uint32_t bc_focus(uint32_t index) {
     return !IsIconic(saved.window) && (GetForegroundWindow() == saved.window || SetForegroundWindow(saved.window));
 }
 
+static uint32_t moveWindow(uint32_t action);
+
 uint32_t bc_window(uint32_t action) {
+    // Other apps' windows are measured in real pixels.
+    DPI_AWARENESS_CONTEXT before = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    uint32_t result = moveWindow(action);
+    SetThreadDpiAwarenessContext(before);
+    return result;
+}
+
+static uint32_t moveWindow(uint32_t action) {
     if (!action || action > 16) return 2;
     HWND target = ui.visible ? ui.previous : GetForegroundWindow();
     DWORD pid = 0;
@@ -1266,7 +1386,7 @@ uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, siz
         UINT style = MB_OKCANCEL | (destructive ? MB_ICONWARNING | MB_DEFBUTTON2 : 0);
         choice = MessageBoxW(ui.window, body, heading, style) == IDOK ? 100 : IDCANCEL;
     }
-    if (ui.visible) SetFocus(ui.query);
+    if (ui.visible) panelFocus();
     ui.confirming = FALSE;
     free(heading);
     free(body);
@@ -1534,9 +1654,9 @@ static int button(HWND h, const wchar_t *text, int right, int y) {
     }
     SetWindowTextW(h, text);
     HDC dc = GetDC(h);
-    int width = measure(dc, h == ui.filter ? ui.body : ui.small, text) + px(24);
+    int width = measure(dc, h == ui.filter ? ui.body : ui.fine, text) + px(24);
     width += max(px(18), measure(dc, ui.key, shortcut(h)) + px(10));
-    if (h == ui.actions) width += measure(dc, ui.key, L"Ctrl") + px(13);
+    if (needsControl(h)) width += measure(dc, ui.key, L"Ctrl") + px(13);
     width = min(px(230), width);
     ReleaseDC(h, dc);
     MoveWindow(h, right - width, px(y), width, px(24), FALSE);
@@ -1575,6 +1695,7 @@ void bc_begin(uint32_t light, uint32_t glass, uint32_t back, const uint8_t *quer
     int right = button(ui.filter, scope, px(Width - 10), 13);
     int left = px(back ? (ui.arrow ? 47 : 63) : (ui.mark ? 47 : 16));
     MoveWindow(ui.query, left, px(14), right - left - px(4), px(23), FALSE);
+    MoveWindow(ui.page, left, px(12), right - left - px(4), px(26), FALSE);
     free(old);
     free(value);
     free(scope);
@@ -1603,6 +1724,18 @@ static void append(Row *row) {
     if (!row->icon) SendMessageW(ui.list, LB_SETITEMHEIGHT, slot, px(26));
 }
 
+void bc_card(uint32_t index, const uint8_t *left, size_t ll, const uint8_t *note, size_t nl, const uint8_t *right, size_t rl, const uint8_t *detail, size_t dl) {
+    Row *row = ui.rows;
+    if (!row || !row->icon || row->index != index || row->card[0]) return;
+    wchar_t *card[] = {wide(left, ll), wide(note, nl), wide(right, rl), wide(detail, dl)};
+    if (!card[0] || !card[1] || !card[2] || !card[3]) {
+        for (int i = 0; i < 4; ++i) free(card[i]);
+        return;
+    }
+    memcpy(row->card, card, sizeof card);
+    SendMessageW(ui.list, LB_SETITEMHEIGHT, SendMessageW(ui.list, LB_GETCOUNT, 0, 0) - 1, px(CardHeight + CardGap));
+}
+
 void bc_row(uint32_t index, const uint8_t *group, size_t glen, const uint8_t *title, size_t tlen,
             const uint8_t *sub, size_t slen, const uint8_t *meta, size_t mlen,
             const uint8_t *icon, size_t ilen, uint32_t rgb) {
@@ -1616,7 +1749,7 @@ void bc_row(uint32_t index, const uint8_t *group, size_t glen, const uint8_t *ti
     }
     Row *row = malloc(sizeof *row);
     if (!row) return;
-    *row = (Row){index, rgb, wide(title, tlen), wide(sub, slen), wide(meta, mlen), wide(icon, ilen), NULL, NULL};
+    *row = (Row){.index = index, .rgb = rgb, .title = wide(title, tlen), .sub = wide(sub, slen), .meta = wide(meta, mlen), .icon = wide(icon, ilen)};
     if (row->title && row->sub && row->meta && row->icon) append(row);
     else freeRow(row);
 }
@@ -1667,12 +1800,29 @@ void bc_layout(uint32_t mode, const uint8_t *title, size_t tl, const uint8_t *pr
     setDetail(preview, pl);
 }
 
+static void layoutFooter(const uint8_t *status, size_t slen, const uint8_t *action, size_t alen) {
+    wchar_t *label = wide(action, alen), *note = wide(status, slen);
+    int y = Height - Footer + 5;
+    int right = button(ui.actions, alen ? L"Actions" : L"", px(Width - 10), y);
+    right = button(ui.primary, label, right, y);
+    MoveWindow(ui.status, px(16), px(y), right - px(24), px(24), TRUE);
+    SetWindowTextW(ui.status, note);
+    if (ui.view == ViewDetail || ui.view == ViewForm) SetWindowTextW(ui.page, note);
+    free(label);
+    free(note);
+}
+
 void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen,
             const uint8_t *detail, size_t dlen, uint32_t loading) {
+    BOOL typing = ui.view != ViewDetail && ui.view != ViewForm;
+    ui.view = canvas_show(ui.mode, selected, loading || ui.compact);
+    BOOL drawn = ui.view != ViewNone, titled = ui.view == ViewDetail || ui.view == ViewForm;
+    // The page shows its own text, and the plain version of it is only for other platforms.
+    if (drawn) dlen = 0;
     ui.loading = loading != 0;
     ui.split = ui.split && ui.rows && !dlen;
-    BOOL grid = ui.mode == 3 && !dlen && !ui.loading;
-    BOOL enable = ui.requestedGlass && !dlen && !ui.split && !grid;
+    BOOL grid = ui.mode == 3 && !dlen && !ui.loading && !drawn;
+    BOOL enable = ui.requestedGlass && !dlen && !ui.split && !grid && !drawn;
     if (ui.glass != enable) ui.glass = backdrop(enable) && enable;
     int rightEdge = ui.split ? Split : Width;
     MoveWindow(ui.list, px(8), px(Header + 4), px(rightEdge - 16), px(Height - Header - Footer - 8), FALSE);
@@ -1699,7 +1849,9 @@ void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t
     }
     SendMessageW(ui.list, WM_SETREDRAW, TRUE, 0);
     SendMessageW(ui.grid, WM_SETREDRAW, TRUE, 0);
-    ShowWindow(ui.list, ui.compact || dlen || grid || ui.loading ? SW_HIDE : SW_SHOWNA);
+    ShowWindow(ui.list, ui.compact || dlen || grid || ui.loading || drawn ? SW_HIDE : SW_SHOWNA);
+    ShowWindow(ui.query, titled ? SW_HIDE : SW_SHOWNA);
+    ShowWindow(ui.page, titled ? SW_SHOWNA : SW_HIDE);
     ShowWindow(ui.grid, grid ? SW_SHOWNA : SW_HIDE);
     if (grid) {
         ListView_Arrange(ui.grid, LVA_DEFAULT);
@@ -1716,45 +1868,46 @@ void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t
     ShowWindow(ui.picture, ui.split && ui.thumbnail ? SW_SHOWNA : SW_HIDE);
     ShowWindow(ui.heading, ui.split ? SW_SHOWNA : SW_HIDE);
     ShowWindow(ui.metadata, ui.split ? SW_SHOWNA : SW_HIDE);
-    wchar_t *label = wide(action, alen), *note = wide(status, slen);
-    int y = Height - Footer + 5;
-    int right = button(ui.actions, alen ? L"Actions" : L"", px(Width - 10), y);
-    right = button(ui.primary, label, right, y);
-    MoveWindow(ui.status, px(16), px(y), right - px(24), px(24), FALSE);
-    SetWindowTextW(ui.status, note);
-    free(label);
-    free(note);
+    layoutFooter(status, slen, action, alen);
+    if (ui.visible && typing == titled) panelFocus();
     ui.changing = FALSE;
     RedrawWindow(ui.window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
 }
 
 void bc_select(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen) {
+    if (ui.view != ViewNone) {
+        canvas_select(selected);
+        ui.changing = TRUE;
+        layoutFooter(status, slen, action, alen);
+        ui.changing = FALSE;
+        return;
+    }
     ui.changing = TRUE;
     ui.top = (int)SendMessageW(ui.list, LB_GETTOPINDEX, 0, 0);
     bc_end(selected, status, slen, action, alen, NULL, 0, 0);
 }
 
 void bc_action(uint32_t index, const uint8_t *label, size_t len, uint32_t filter) {
-    (void)filter;
-    if (!ui.menu) ui.menu = CreatePopupMenu();
     wchar_t *text = wide(label, len);
-    if (text) AppendMenuW(ui.menu, MF_STRING, index + 1, text);
+    if (text) menu_add(index, text, filter != 0);
     free(text);
 }
 
 void bc_menu(uint32_t filter) {
-    if (!ui.menu) return;
-    RECT rect;
-    GetWindowRect(filter ? ui.filter : ui.actions, &rect);
-    UINT choice = TrackPopupMenu(ui.menu, TPM_RIGHTALIGN | (filter ? TPM_TOPALIGN : TPM_BOTTOMALIGN) | TPM_RETURNCMD | TPM_NONOTIFY |
-                                 TPM_RIGHTBUTTON | TPM_NOANIMATION, rect.right, filter ? rect.bottom : rect.top, 0, ui.window, NULL);
-    DestroyMenu(ui.menu);
-    ui.menu = NULL;
-    if (choice) emit((filter ? 32 : 13) | ((choice - 1) << 8));
+    wchar_t current[256];
+    GetWindowTextW(ui.filter, current, ARRAYSIZE(current));
+    menu_show(filter ? ui.filter : ui.actions, filter != 0, current);
 }
 
 static BOOL keyDown(MSG *msg) {
     BOOL ctrl = GetKeyState(VK_CONTROL) < 0;
+    if (canvas_shortcut(msg)) return TRUE;
+    if (msg->message == WM_SYSKEYDOWN) return FALSE;
+    if (form_visible() && form_key(msg)) return TRUE;
+    if (form_visible() && !(ctrl && (msg->wParam == 'K' || msg->wParam == 'W' || msg->wParam == 'Q' || msg->wParam == VK_OEM_COMMA))) return FALSE;
+    // AltGr types characters, and reads as Ctrl with Alt.
+    if (ctrl && GetKeyState(VK_MENU) < 0) return FALSE;
+    if (!ctrl && canvas_scroll(msg->wParam)) return TRUE;
     if (ctrl && msg->wParam == 'K') emit(6);
     else if (ctrl && msg->wParam == 'N') emit(26);
     else if (ctrl && msg->wParam == VK_OEM_PERIOD) emit(27);
@@ -1763,14 +1916,15 @@ static BOOL keyDown(MSG *msg) {
     else if (ctrl && msg->wParam == VK_RETURN) emit(29);
     else if (ctrl && msg->wParam == VK_BACK) emit(30);
     else if (ctrl && msg->wParam == 'W') emit(31);
+    else if (ctrl && msg->wParam == 'Q') emit(11);
     else if (ctrl && msg->wParam == VK_OEM_COMMA) emit(8);
     else if (ctrl && msg->wParam == 'A') SendMessageW(msg->hwnd, EM_SETSEL, 0, -1);
     else if (msg->wParam == VK_ESCAPE) emit(5);
     else if (msg->wParam == VK_TAB) emit(7);
     else if (msg->wParam == VK_RETURN) emit(4);
     else if (msg->hwnd == ui.detail) return FALSE;
-    else if (ui.mode == 3 && msg->wParam == VK_LEFT) emit(35);
-    else if (ui.mode == 3 && msg->wParam == VK_RIGHT) emit(36);
+    else if (ui.mode >= 3 && msg->wParam == VK_LEFT) emit(35);
+    else if (ui.mode >= 3 && msg->wParam == VK_RIGHT) emit(36);
     else if (msg->wParam == VK_DOWN) emit(2);
     else if (msg->wParam == VK_UP) emit(3);
     else return FALSE;
@@ -1795,8 +1949,9 @@ uint32_t bc_poll(uint32_t wait_ms, uint8_t *text, size_t capacity) {
                     }
                 }
                 if (IsDialogMessageW(ui.dialog, &msg)) continue;
-            } else if (msg.message == WM_KEYDOWN && (msg.hwnd == ui.window || IsChild(ui.window, msg.hwnd))
+            } else if ((msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && (msg.hwnd == ui.window || IsChild(ui.window, msg.hwnd))
                        && keyDown(&msg)) continue;
+            else if (msg.message == WM_MOUSEWHEEL && canvas_wheel(&msg)) continue;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         } else {
@@ -1810,7 +1965,7 @@ uint32_t bc_poll(uint32_t wait_ms, uint8_t *text, size_t capacity) {
     ui.first = event->next;
     if (!ui.first) ui.last = NULL;
     uint32_t result = event->code;
-    if (result == 1 || result == 22 || result == 42 || result == 43) result |= utf8(event->text, lstrlenW(event->text), text, capacity) << 8;
+    if (result == 1 || result == 22 || result == 42 || result == 43 || result == 47 || result == 49 || result == 50) result |= utf8(event->text, lstrlenW(event->text), text, capacity) << 8;
     free(event);
     return result;
 }
@@ -1826,7 +1981,7 @@ uint32_t bc_copy(const uint8_t *text, size_t len) {
         GlobalUnlock(data);
     }
     free(value);
-    if (dest && OpenClipboard(ui.window)) {
+    if (dest && panel_clipboard()) {
         BOOL ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, data);
         CloseClipboard();
         if (ok) return 1;
@@ -1952,12 +2107,16 @@ uint32_t bc_copied(void) {
     return !sequence || sequence != ui.sequence;
 }
 
-void bc_tidy(void) {}
+void bc_tidy(void) {
+    if (ui.visible) return;
+    canvas_tidy();
+    for (unsigned i = 0; i < ARRAYSIZE(ui.icons); ++i) releaseIcon(&ui.icons[i]);
+}
 
 uint32_t bc_rich(uint8_t *out, size_t cap) {
     DWORD sequence = GetClipboardSequenceNumber();
     if (sequence && sequence == ui.sequence) return 1;
-    if (!out || !cap || !OpenClipboard(ui.window)) return 2;
+    if (!out || !cap || !panel_clipboard()) return 2;
     cap = min(cap, RichLimit);
     uint32_t result = 2;
     if (!privateClipboard()) {
@@ -2031,7 +2190,7 @@ uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
     HGLOBAL handle = kind == 4 ? fileDrop(data, len) : pngDib(data, len);
     if (!handle) return 0;
     BOOL ok = FALSE;
-    if (OpenClipboard(ui.window)) {
+    if (panel_clipboard()) {
         if (EmptyClipboard()) {
             if (kind == 3) {
                 HGLOBAL png = GlobalAlloc(GMEM_MOVEABLE, len);
@@ -2056,7 +2215,7 @@ uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
 
 uint32_t bc_update(void) { return 0; }
 
-uint32_t bc_lock(void) { return 0; }
+uint32_t bc_lock(void) { return LockWorkStation() != 0; }
 
 uint32_t bc_quit(const uint8_t *path, size_t len) {
     (void)path;
@@ -2064,34 +2223,13 @@ uint32_t bc_quit(const uint8_t *path, size_t len) {
     return 0;
 }
 
-void bc_grid(const uint8_t *data, size_t len) {
-    (void)data;
-    (void)len;
-}
-
-uint32_t bc_emoji_version(void) { return 150; }
-
 uint32_t bc_related(const uint8_t *word, size_t len, uint8_t *data, size_t cap) {
     (void)word; (void)len; (void)data; (void)cap;
     return 0;
 }
 
-uint32_t bc_zone_short(const uint8_t *name, size_t len, int64_t time, uint8_t *data, size_t cap) {
-    (void)name; (void)len; (void)time; (void)data; (void)cap;
-    return 0;
-}
-
-void bc_card(uint32_t index, const uint8_t *left, size_t ll, const uint8_t *note, size_t nl, const uint8_t *right, size_t rl, const uint8_t *detail, size_t dl) {
-    (void)index; (void)left; (void)ll; (void)note; (void)nl; (void)right; (void)rl; (void)detail; (void)dl;
-}
-
-uint32_t bc_zone(const uint8_t *name, size_t len, int64_t time) {
-    (void)time;
-    return len == 3 && !memcmp(name, "UTC", 3) ? 100000 : 0;
-}
-
 uint32_t bc_clipboard(uint8_t *text, size_t capacity) {
-    if (!OpenClipboard(ui.window)) return 0;
+    if (!panel_clipboard()) return 0;
     if (privateClipboard()) {
         CloseClipboard();
         return 0;

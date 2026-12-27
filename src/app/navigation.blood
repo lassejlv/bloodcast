@@ -43,7 +43,7 @@ priv fn refresh(mut s: State) {
         }
         .Notes => s.rows = note_rows(s)
         .Emoji => {
-            if std.os.target() is .MacOs { s.columns = 8 }
+            if draws_pages() { s.columns = 8 }
             s.rows = emoji_rows(s)
         }
         .Store | .Product => s.rows = store_rows(s)

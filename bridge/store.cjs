@@ -1,7 +1,7 @@
 const fs = require("node:fs");
-const { moveFolder } = require("./folders.cjs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
+const { moveFolder } = require("./folders.cjs");
 const checksums = require("./store/checksums.json");
 
 const revision = "5a64524918e1af26a582bb33d608cf535dd84329";
