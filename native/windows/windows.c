@@ -204,6 +204,28 @@ static HBITMAP scaledBitmap(IWICBitmapSource *source, int width, int height) {
     return image;
 }
 
+// White template icons vanish on a light launcher, so paint them with the text color.
+static void tintLightIcon(HBITMAP image) {
+    BITMAP bitmap;
+    if (ui.bg != RGB(255, 255, 255) || !image || !GetObjectW(image, sizeof bitmap, &bitmap) || !bitmap.bmBits) return;
+    RGBQUAD *pixel = bitmap.bmBits;
+    unsigned lit = 0, pale = 0;
+    for (int i = 0; i < bitmap.bmWidth * bitmap.bmHeight; ++i, ++pixel) {
+        if (pixel->rgbReserved < 32) continue;
+        lit++;
+        if (pixel->rgbRed + 24 >= pixel->rgbReserved && pixel->rgbGreen + 24 >= pixel->rgbReserved &&
+            pixel->rgbBlue + 24 >= pixel->rgbReserved) pale++;
+    }
+    if (!lit || pale * 100 < lit * 85) return;
+    pixel = bitmap.bmBits;
+    BYTE inkR = GetRValue(ui.ink), inkG = GetGValue(ui.ink), inkB = GetBValue(ui.ink);
+    for (int i = 0; i < bitmap.bmWidth * bitmap.bmHeight; ++i, ++pixel) {
+        pixel->rgbRed = (BYTE)(inkR * pixel->rgbReserved / 255);
+        pixel->rgbGreen = (BYTE)(inkG * pixel->rgbReserved / 255);
+        pixel->rgbBlue = (BYTE)(inkB * pixel->rgbReserved / 255);
+    }
+}
+
 static BOOL validSize(UINT w, UINT h) {
     return w && h && w <= 16384 && h <= 16384 && w <= MaxPixels / h;
 }
@@ -221,6 +243,7 @@ static HBITMAP loadImage(const wchar_t *path, int n) {
         SUCCEEDED(IWICBitmapDecoder_GetFrame(decoder, 0, &frame)) &&
         SUCCEEDED(IWICBitmapFrameDecode_GetSize(frame, &width, &height)) && validSize(width, height))
         image = scaledBitmap((IWICBitmapSource *)frame, n, n);
+    if (image) tintLightIcon(image);
     if (frame) IWICBitmapFrameDecode_Release(frame);
     if (decoder) IWICBitmapDecoder_Release(decoder);
     free(file);
@@ -334,6 +357,11 @@ static void releaseIcon(Icon *icon) {
     if (icon->png) DeleteObject(icon->png);
     if (icon->shell) DestroyIcon(icon->shell);
     *icon = (Icon){0};
+}
+
+static void clearIcons(void) {
+    for (unsigned i = 0; i < ARRAYSIZE(ui.icons); ++i) releaseIcon(&ui.icons[i]);
+    ui.slot = 0;
 }
 
 // Store apps have no file to take an icon from, and links would get an arrow.
@@ -934,6 +962,7 @@ static void theme(BOOL light) {
     DwmSetWindowAttribute(ui.window, DarkMode, &dark, sizeof dark);
     HWND scrolling[] = {ui.list, ui.detail, ui.grid};
     for (size_t i = 0; i < ARRAYSIZE(scrolling); ++i) if (scrolling[i]) darken(scrolling[i], L"DarkMode_Explorer");
+    clearIcons();
 }
 
 static BOOL backdrop(BOOL enable) {
@@ -1455,6 +1484,37 @@ static INT_PTR CALLBACK dialogProc(HWND dialog, UINT msg, WPARAM w, LPARAM l) {
         ui.logo = NULL;
         ui.dialog = ui.note = ui.hintLabel = NULL;
     }
+    if (msg == WM_CTLCOLORDLG || msg == WM_CTLCOLORSTATIC || msg == WM_CTLCOLOREDIT || msg == WM_CTLCOLORBTN || msg == WM_CTLCOLORLISTBOX) {
+        SetTextColor((HDC)w, ui.ink);
+        SetBkColor((HDC)w, ui.bg);
+        return (INT_PTR)ui.paper;
+    }
+    // Themed checkboxes keep dark text, so paint their labels ourselves in the dark theme.
+    if (msg == WM_NOTIFY && ui.bg != RGB(255, 255, 255)) {
+        NMHDR *note = (NMHDR *)l;
+        UINT id = (UINT)note->idFrom;
+        if (note->code == NM_CUSTOMDRAW && (id == 17 || id == 18 || id == 39 || id == 46)) {
+            NMCUSTOMDRAW *draw = (NMCUSTOMDRAW *)l;
+            if (draw->dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
+            RECT r = draw->rc, mark = draw->rc;
+            wchar_t text[80];
+            GetWindowTextW(note->hwndFrom, text, ARRAYSIZE(text));
+            FillRect(draw->hdc, &r, ui.paper);
+            mark.right = mark.left + px(15);
+            InflateRect(&mark, 0, -(int)((mark.bottom - mark.top - px(13)) / 2));
+            HTHEME theme = OpenThemeData(note->hwndFrom, L"Button");
+            BOOL on = IsDlgButtonChecked(dialog, id) == BST_CHECKED, hot = (draw->uItemState & CDIS_HOT) != 0;
+            if (theme) DrawThemeBackground(theme, draw->hdc, 3, (on ? 5 : 1) + (hot ? 1 : 0), &mark, NULL);
+            if (theme) CloseThemeData(theme);
+            r.left += px(19);
+            SetTextColor(draw->hdc, ui.ink);
+            SetBkMode(draw->hdc, TRANSPARENT);
+            HGDIOBJ old = SelectObject(draw->hdc, ui.body);
+            DrawTextW(draw->hdc, text, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+            SelectObject(draw->hdc, old);
+            return CDRF_SKIPDEFAULT;
+        }
+    }
     if (msg != WM_COMMAND) return FALSE;
     UINT id = LOWORD(w);
     if (ui.cancel == 23 && id == IDOK) {
@@ -1487,6 +1547,7 @@ static HWND setting(int id, const wchar_t *text, DWORD style, int x, int y, int 
                                     px(x), px(y), px(width), px(height), ui.dialog, (HMENU)(INT_PTR)id,
                                     GetModuleHandleW(NULL), NULL);
     SendMessageW(control, WM_SETFONT, (WPARAM)ui.body, FALSE);
+    if (id) darken(control, type[0] == L'C' ? L"DarkMode_CFD" : L"DarkMode_Explorer");
     return control;
 }
 
@@ -1515,6 +1576,8 @@ static BOOL newDialog(const wchar_t *title, int cx, int cy, uint32_t cancel) {
     SetWindowPos(ui.dialog, NULL, (m.rcWork.left + m.rcWork.right - width) / 2,
                  (m.rcWork.top + m.rcWork.bottom - height) / 2, width, height, SWP_NOZORDER);
     SetWindowTextW(ui.dialog, title);
+    BOOL dark = ui.bg != RGB(255, 255, 255);
+    DwmSetWindowAttribute(ui.dialog, DarkMode, &dark, sizeof dark);
     return TRUE;
 }
 
@@ -1614,6 +1677,7 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
     SendMessageW(ui.note, EM_SETTEXTMODE, TM_PLAINTEXT | TM_MULTILEVELUNDO, 0);
     SendMessageW(ui.note, EM_EXLIMITTEXT, 0, NoteLimit + 1);
     SendMessageW(ui.note, WM_SETFONT, (WPARAM)ui.body, FALSE);
+    darken(ui.note, L"DarkMode_Explorer");
     RECT inset;
     GetClientRect(ui.note, &inset);
     InflateRect(&inset, -px(10), -px(10));

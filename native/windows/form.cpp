@@ -278,6 +278,46 @@ static void fill(Field &field, const Json &about) {
     filling = false;
 }
 
+static LRESULT CALLBACK dateProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    Look look = panel_look();
+    if (!look.light && (msg == WM_PAINT || msg == WM_PRINTCLIENT || msg == WM_ERASEBKGND)) {
+        PAINTSTRUCT paint = {};
+        HDC dc = msg == WM_PAINT ? BeginPaint(hwnd, &paint) : (HDC)w;
+        RECT r;
+        GetClientRect(hwnd, &r);
+        FillRect(dc, &r, well);
+        HPEN pen = CreatePen(PS_SOLID, 1, look.muted);
+        HGDIOBJ oldPen = SelectObject(dc, pen);
+        HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        Rectangle(dc, r.left, r.top, r.right, r.bottom);
+        SelectObject(dc, oldBrush);
+        SelectObject(dc, oldPen);
+        DeleteObject(pen);
+        int left = r.left + px(6);
+        if (GetWindowLongPtrW(hwnd, GWL_STYLE) & DTS_SHOWNONE) {
+            RECT mark = {r.left + px(4), r.top + (r.bottom - r.top - px(13)) / 2, r.left + px(17), 0};
+            mark.bottom = mark.top + px(13);
+            bool on = SendMessageW(hwnd, DTM_GETSYSTEMTIME, 0, 0) == GDT_VALID;
+            DrawFrameControl(dc, &mark, DFC_BUTTON, DFCS_BUTTONCHECK | (on ? DFCS_CHECKED : 0) | DFCS_FLAT);
+            left = mark.right + px(6);
+        }
+        wchar_t date[80] = L"";
+        GetWindowTextW(hwnd, date, ARRAYSIZE(date));
+        std::wstring text = date;
+        RECT label = {left, r.top, r.right - px(20), r.bottom};
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, look.ink);
+        HGDIOBJ old = SelectObject(dc, look.body);
+        DrawTextW(dc, text.c_str(), -1, &label, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+        SelectObject(dc, old);
+        RECT mark = {r.right - px(18), r.top + 1, r.right - 1, r.bottom - 1};
+        DrawFrameControl(dc, &mark, DFC_SCROLL, DFCS_SCROLLDOWN | DFCS_FLAT);
+        if (msg == WM_PAINT) EndPaint(hwnd, &paint);
+        return msg == WM_ERASEBKGND ? 1 : 0;
+    }
+    return DefSubclassProc(hwnd, msg, w, l);
+}
+
 static HWND build(const Json &about, const std::wstring &type, int y, int *tall, size_t index) {
     Look look = panel_look();
     std::wstring title = about[L"title"] ? about[L"title"].text : about[L"label"].text;
@@ -311,6 +351,16 @@ static HWND build(const Json &about, const std::wstring &type, int y, int *tall,
         SYSTEMTIME range[2];
         DWORD flags = (dateFrom(about[L"min"], &range[0]) ? GDTR_MIN : 0) | (dateFrom(about[L"max"], &range[1]) ? GDTR_MAX : 0);
         if (flags) SendMessageW(control, DTM_SETRANGE, flags, (LPARAM)range);
+        darken(control, L"DarkMode_Explorer");
+        SetWindowSubclass(control, dateProc, 2, 0);
+        if (!look.light) {
+            SendMessageW(control, DTM_SETMCCOLOR, MCSC_BACKGROUND, RGB(38, 38, 38));
+            SendMessageW(control, DTM_SETMCCOLOR, MCSC_MONTHBK, RGB(38, 38, 38));
+            SendMessageW(control, DTM_SETMCCOLOR, MCSC_TEXT, look.ink);
+            SendMessageW(control, DTM_SETMCCOLOR, MCSC_TITLEBK, RGB(28, 28, 28));
+            SendMessageW(control, DTM_SETMCCOLOR, MCSC_TITLETEXT, look.ink);
+            SendMessageW(control, DTM_SETMCCOLOR, MCSC_TRAILINGTEXT, look.muted);
+        }
     } else if (type == L"files") {
         control = add(L"BUTTON", L"Choose…", stop | BS_PUSHBUTTON | BS_NOTIFY, 0, ControlLeft, y, 88, *tall, look.body);
         darken(control, L"DarkMode_Explorer");
@@ -434,6 +484,24 @@ static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
                 NMDATETIMECHANGE *change = (NMDATETIMECHANGE *)l;
                 std::wstring value = change->dwFlags == GDT_VALID ? dateText(change->st, fieldOf(field.name)[L"type"].is(L"date")) : L"null";
                 send(L"change", field.name, &value);
+            }
+            if (note->code == NM_CUSTOMDRAW && field.kind == L"date" && !look.light) {
+                NMCUSTOMDRAW *draw = (NMCUSTOMDRAW *)l;
+                if (draw->dwDrawStage != CDDS_PREPAINT) break;
+                FillRect(draw->hdc, &draw->rc, well);
+                SetTextColor(draw->hdc, look.ink);
+                SetBkMode(draw->hdc, TRANSPARENT);
+                std::wstring text = textOf(field.control);
+                RECT r = draw->rc;
+                r.left += px(8);
+                r.right -= px(22);
+                HGDIOBJ old = SelectObject(draw->hdc, look.body);
+                DrawTextW(draw->hdc, text.c_str(), -1, &r, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+                SelectObject(draw->hdc, old);
+                RECT mark = draw->rc;
+                mark.left = mark.right - px(18);
+                DrawFrameControl(draw->hdc, &mark, DFC_SCROLL, DFCS_SCROLLDOWN);
+                return CDRF_SKIPDEFAULT;
             }
             // Checkboxes and buttons ignore text colors while a theme draws them.
             if (note->code == NM_CUSTOMDRAW && field.kind == L"check" && !look.light) {

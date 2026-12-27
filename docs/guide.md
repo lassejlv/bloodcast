@@ -8,7 +8,7 @@ Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 | --- | --- |
 | `⌥ Space` | Open or hide Bloodcast (`Alt Space` on Linux and Windows) |
 | `↑` `↓` `Return` | Pick a result and run it |
-| `Tab` | Ask AI from the home page on a Mac, or change the filter elsewhere |
+| `Tab` | Ask AI from the home page on a Mac or Windows, or change the filter elsewhere |
 | `⌘P` | Change the filter |
 | `⌘K` | Show actions for the selected result. Type to search them, or press `⌘1` to `⌘9` to run one |
 | `⌘,` | Open settings |
@@ -26,9 +26,11 @@ Search for “Welcome to Bloodcast” to see the first-run window again, or “Q
 
 ## Applications
 
-Bloodcast checks for installed, renamed and removed applications in the background every minute, even while the launcher is hidden. On macOS, changes in the Applications folders also trigger an earlier check. Run **Refresh Applications and Extensions** to refresh both lists immediately.
+Bloodcast checks for installed, renamed and removed applications in the background every minute, even while the launcher is hidden. On macOS and Windows, changes in the Applications folders or Start menu also trigger an earlier check. Run **Refresh Applications and Extensions** to refresh both lists immediately.
 
 On macOS, `⌘K` → **Uninstall Application…** quits an app and moves it to the Trash, so Finder's **Put Back** still works. It's offered for apps in `/Applications` and `~/Applications`, not for system apps. Apps installed by an administrator ask for your password. Settings and data in `~/Library` stay where they are.
+
+On Windows, the same action opens the app's own uninstaller, or removes a Store app and its data. It's offered for apps Windows can remove.
 
 ## Aliases and hotkeys
 
@@ -87,7 +89,7 @@ You don't need the exact name. `so tired`, `lgtm`, `:)`, `:thumbsup:` and typos 
 
 ## System commands
 
-Search for **Shut Down**, **Restart**, **Sleep**, **Lock Screen**, **Empty Trash**, **Toggle Mute** and more. You only see what your system supports. Shutting down, restarting, logging out and emptying the trash ask first.
+Search for **Shut Down**, **Restart**, **Sleep**, **Lock Screen**, **Empty Trash**, **Toggle Mute** and more. On Windows the trash commands say **Recycle Bin**. You only see what your system supports. Shutting down, restarting, logging out and emptying the trash ask first.
 
 ## Notes
 
@@ -105,7 +107,7 @@ This is off until you turn it on, because it can pick up sensitive things. It ke
 
 ## Ask AI
 
-Open **Bloodcast Settings → Ask AI** to choose a default. On Mac, type a question on the home screen and press `Tab` to use it. Open **Ask AI** to choose a different provider for one question. Press `Esc` to cancel.
+Open **Bloodcast Settings → Ask AI** to choose a default. On Mac and Windows, type a question on the home screen and press `Tab` to use it. Open **Ask AI** to choose a different provider for one question. Press `Esc` to cancel.
 
 - **Apple Intelligence** runs on your Mac, if it supports it and has it turned on.
 - **Ollama** runs locally on `127.0.0.1:11434`. It uses `llama3.2` unless you set `BLOODCAST_OLLAMA_MODEL`. You need to download the model yourself.
@@ -136,13 +138,13 @@ Manage what you've installed in **Settings → Extensions**, or with **Manage Ex
 
 To run one from source, open **Manage Extensions → Open Extensions Folder**, copy its folder in and run **Reload Extensions**. Install its dependencies yourself first. [examples/symbols](../examples/symbols) is a small one to try.
 
-Some extensions, such as Linear, ask you to sign in. On a Mac your browser opens, and Bloodcast keeps the sign-in in your Keychain. To log out, use `⌘K` → **Configure Extension** → `⌘K` → **Log Out**. On Linux and Windows most of these sign-ins don't work yet.
+Some extensions, such as Linear, ask you to sign in. On a Mac or Windows your browser opens, and Bloodcast keeps the sign-in in your Keychain or Credential Manager. To log out, use `⌘K` → **Configure Extension** → `⌘K` → **Log Out**. On Linux most of these sign-ins don't work yet.
 
 If an extension needs settings first, such as an API key, Bloodcast shows them and then runs the command. Extensions that use Raycast AI ask the provider you chose in **Settings → Ask AI**, which can count toward your plan. They can't do that while running in the background.
 
-Some extensions work on the text you've selected in another app. On a Mac that needs Accessibility access. Apps that don't share their selection get a copy command instead, and your clipboard is put back afterwards.
+Some extensions work on the text you've selected in another app. On a Mac that needs Accessibility access. On Windows, Bloodcast reads the selection from the app in front, or copies it and puts the clipboard back. Apps that don't share their selection get a copy command instead, and your clipboard is put back afterwards.
 
-Some commands live in the Mac menu bar, and some run on a schedule. Both start after you run them once, and menu bar items come back when Bloodcast restarts. To stop one, select it and use `⌘K` → **Remove from Menu Bar** or **Turn Off Background Refresh**.
+Some commands live in the Mac menu bar, or in the Windows notification area, and some run on a schedule. Both start after you run them once, and menu bar items come back when Bloodcast restarts. To stop one, select it and use `⌘K` → **Remove from Menu Bar**, **Remove from Notification Area** or **Turn Off Background Refresh**.
 
 Change an extension's settings with `⌘K` → **Configure Extension**. Passwords, tokens and API keys are saved in your system keyring, and a blank password field keeps the saved one. Everything else is plain text in `~/.bloodcast/storage`. The [bridge notes](../bridge/README.md) list what works and what doesn't.
 

@@ -529,6 +529,11 @@ extern "C" uint32_t bc_selection(uint8_t *out, size_t cap) {
     }
     if (front != target && front) SetForegroundWindow(front);
     panel_hold(FALSE);
+    Look look = panel_look();
+    if (look.window && IsWindowVisible(look.window)) {
+        SetForegroundWindow(look.window);
+        if (look.query) SetFocus(look.query);
+    }
     std::string bytes = narrow(text);
     if (bytes.empty() || bytes.size() > cap) return 0;
     memcpy(out, bytes.data(), bytes.size());

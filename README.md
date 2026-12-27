@@ -8,7 +8,7 @@ It opens apps, finds files, does math, keeps notes and clipboard history, and ru
 
 ![Browsing the Raycast Store in Bloodcast on macOS](docs/store.png)
 
-> It's early. I use an Apple silicon Mac, Linux works, and Windows has only been tested in Wine. Not every Raycast extension runs yet.
+> It's early. I use an Apple silicon Mac. Linux and Windows both run the launcher, and Windows now draws the same extension pages as the Mac. Not every Raycast extension runs yet.
 
 ## Get it
 
@@ -30,19 +30,19 @@ Open **Store** and search. Return shows the details, and Return again installs i
 
 Extensions run as you, not in a sandbox, so only install ones you trust.
 
-| What works | Mac | Linux and Windows |
-| --- | --- | --- |
-| Lists, grids and detail pages | Native, with sections, tags, markdown and images | Simple rows, tiles and text |
-| Forms | Native controls | One field at a time |
-| Actions and filters | Yes, with the extension's own shortcuts | Yes, without its shortcuts |
-| Toasts and confirmations | Yes | Yes |
-| Settings, storage, copying text and files | Yes | Yes |
-| Password fields | Yes, saved in your Keychain | Yes, saved in your keyring |
-| Menu bar commands | Yes | No, same as Raycast on Windows |
-| Background refresh and opening other commands | Yes | Yes |
-| Raycast AI | Yes, through your Ask AI provider | Yes, through your Ask AI provider |
-| Reading selected text | Yes, with Accessibility access | Linux only |
-| Signing in, like Linear and GitHub | Brand new and barely tested | Mostly not yet |
+| What works | Mac | Windows | Linux |
+| --- | --- | --- | --- |
+| Lists, grids and detail pages | Native, with sections, tags, markdown and images | Native, with sections, tags, markdown and images | Simple rows, tiles and text |
+| Forms | Native controls | Native controls | One field at a time |
+| Actions and filters | Yes, with the extension's own shortcuts | Yes, with the extension's own shortcuts | Yes, without its shortcuts |
+| Toasts and confirmations | Yes | Yes | Yes |
+| Settings, storage, copying text and files | Yes | Yes | Yes |
+| Password fields | Yes, saved in your Keychain | Yes, saved in Credential Manager | Yes, saved in your keyring |
+| Menu bar commands | Yes | Yes, in the notification area | No |
+| Background refresh and opening other commands | Yes | Yes | Yes |
+| Raycast AI | Yes, through your Ask AI provider | Yes, through your Ask AI provider | Yes, through your Ask AI provider |
+| Reading selected text | Yes, with Accessibility access | Yes | Linux only |
+| Signing in, like Linear and GitHub | Brand new and barely tested | Yes, through Raycast's redirect addresses | Mostly not yet |
 
 Not yet: AI chat tools, and extensions that need Swift or Rust helpers.
 
