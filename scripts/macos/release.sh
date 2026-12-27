@@ -26,7 +26,7 @@ if [[ -z "${BLOODCAST_VERSION:-}" ]]; then
     printf '{"version":"%s"}\n' "$current" > "$work/manifest.json"
     # in actions this also sets the version and tag step outputs
     # rollover keeps minor and patch to one digit, so 0.1.9 becomes 0.2.0
-    bunx "@danfq/nextver@$nextver" --rollover --manifest "$work/manifest.json" --notes "$work/notes.md"
+    bun x "@danfq/nextver@$nextver" --rollover --manifest "$work/manifest.json" --notes "$work/notes.md"
     BLOODCAST_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$work/manifest.json")
     [[ -n "${RELEASE_NOTES:-}" ]] || RELEASE_NOTES=$(cat "$work/notes.md")
     export RELEASE_NOTES

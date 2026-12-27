@@ -114,6 +114,7 @@ priv fn shortcut_row(item: Shortcut, link: bool, paste: bool) -> Row {
 }
 
 priv fn index_shortcuts(mut s: State) {
+    s.snippets_changed = true
     s.catalog.retain { row => row.kind != .Snippet && row.kind != .Quicklink }
     for item in s.shortcuts.snippets { s.catalog.push(shortcut_row(item, false, (s.capabilities & 16) != 0)) }
     for item in s.shortcuts.quicklinks { s.catalog.push(shortcut_row(item, true, false)) }
@@ -268,8 +269,82 @@ priv fn shortcut_event(mut s: State, kind: u32, index: u64, text: [u8]) needs { 
     show_panel(mut s)
 }
 
+// read clipboard text for {clipboard}, none when it's empty, too big or private
+priv fn clipboard_text() -> Option<str> needs { Native } {
+    let buffer = std.buf.filled<u8>(1048576, 0)
+    let bytes = std.buf.slice_u8_mut(mut buffer, 0, 1048576)
+    let count = Native.clipboard(mut bytes).to_u64()
+    if count == 0 || count > bytes.len { return .None }
+    .Some(std.text.from_utf8_lossy(bytes[0..count]))
+}
+
+priv fn substitutions(input: str, clipboard: str) -> Substitutions needs { std.sys.Clock } {
+    let now = std.sys.Clock.wall()
+    let local = std.time.local(now) ?? std.time.utc(now)
+    Substitutions { input: input.clone(), clipboard: clipboard.clone(), date: std.time.format_date(local.date), time: std.time.format_time(local.time) }
+}
+
+// one id and keyword per line, the format the native watcher reads
+priv fn snippet_keys(s: State) -> str {
+    let out = ""
+    for item in s.shortcuts.snippets {
+        if item.keyword.is_empty() { continue }
+        if !out.is_empty() { out.push("\n") }
+        out.push("${item.id}\t${item.keyword}")
+    }
+    out
+}
+
+priv fn takes_input(item: Shortcut) -> bool { item.body.contains("{query}") || item.body.contains("{argument}") }
+
+priv fn find_snippet(s: State, id: str) -> Option<Shortcut> {
+    for item in s.shortcuts.snippets { if item.id == id { return .Some(item.clone()) } }
+    .None
+}
+
+priv fn sync_snippets(mut s: State) needs { Native } {
+    if !s.snippets_changed { return }
+    s.snippets_changed = false
+    Native.snippets(flag(s.settings.expand_snippets && (std.os.target() is .MacOs)), snippet_keys(s))
+}
+
+// a keyword was typed in another app and already erased there, payload is the id and keyword split by a tab
+priv fn expand_snippet(mut s: State, payload: str) needs { Native, std.sys.Clock } {
+    let parts = payload.splitn("\t", 2)
+    if parts.len() != 2 { return }
+    let keyword = parts[1].clone()
+    // deleted since the watcher last heard, so give the keyword back
+    let .Some(item) = find_snippet(s, parts[0]) else { let _ = Native.expand(keyword); return }
+    if takes_input(item) {
+        if s.window != .Panel {
+            let _ = Native.expand(keyword)
+            toast(mut s, .Info, "Close Bloodcast’s other window to use ${item.name}")
+            return
+        }
+        s.shortcuts.pending = item.id.clone()
+        s.shortcuts.action = "Paste to Active App"
+        navigate(mut s, .Substitute)
+        s.placeholder = "Enter text for ${item.name}…"
+        show_panel(mut s)
+        return
+    }
+    let clipboard = ""
+    if item.body.contains("{clipboard}") {
+        match clipboard_text() {
+            .Some(text) => clipboard = text
+            .None => {
+                let _ = Native.expand(keyword)
+                toast(mut s, .Failure, "No clipboard text for ${item.name}")
+                return
+            }
+        }
+    }
+    let text = expand_shortcut(item, false, substitutions("", clipboard))
+    if text.is_empty() || Native.expand(text) != 1 { toast(mut s, .Failure, "Couldn’t expand ${item.name}") }
+}
+
 priv fn run_shortcut(mut s: State, link: bool, item: Shortcut, label: str) needs { Native, std.sys.Process, std.sys.Clock } {
-    let prompt = item.body.contains("{query}") || item.body.contains("{argument}")
+    let prompt = takes_input(item)
     if prompt && (s.page != .Substitute || s.shortcuts.pending != item.id) {
         s.shortcuts.pending = item.id.clone()
         s.shortcuts.action = label.clone()
@@ -280,17 +355,12 @@ priv fn run_shortcut(mut s: State, link: bool, item: Shortcut, label: str) needs
     if prompt && s.query.trim().is_empty() { toast(mut s, .Failure, "Enter text to continue"); return }
     let clipboard = ""
     if !link && item.body.contains("{clipboard}") {
-        let buffer = std.buf.filled<u8>(1048576, 0)
-        let bytes = std.buf.slice_u8_mut(mut buffer, 0, 1048576)
-        let count = Native.clipboard(mut bytes).to_u64()
-        if count == 0 || count > bytes.len { toast(mut s, .Failure, "No clipboard text available"); return }
-        clipboard = std.text.from_utf8_lossy(bytes[0..count])
+        match clipboard_text() {
+            .Some(text) => clipboard = text
+            .None => { toast(mut s, .Failure, "No clipboard text available"); return }
+        }
     }
-    let now = std.sys.Clock.wall()
-    let local = std.time.local(now) ?? std.time.utc(now)
-    let text = expand_shortcut(item, link, Substitutions {
-        input: s.query.clone(), clipboard, date: std.time.format_date(local.date), time: std.time.format_time(local.time)
-    })
+    let text = expand_shortcut(item, link, substitutions(s.query, clipboard))
     if text.is_empty() { toast(mut s, .Failure, "Expanded text is too long"); return }
     if label == "Open in Browser" {
         if !link || !open_path(text, false, false) { toast(mut s, .Failure, "Couldn’t open quicklink"); return }

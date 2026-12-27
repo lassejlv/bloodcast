@@ -2,7 +2,7 @@ namespace bloodcast
 
 // Bits 9–11 hold the provider menu index, bits 12–13 report CLI discovery and
 // bits 14–16 and 17–19 hold the Codex and Claude Code effort menu indices.
-// Bit 20 is compact mode.
+// Bit 20 is compact mode and bit 21 is expanding snippets in other apps.
 priv fn ai_settings_flags(s: State) -> u32 needs { std.sys.Fs, std.sys.Env } {
     let ids = providers()
     let preferred = default_provider(s.settings)
@@ -10,7 +10,7 @@ priv fn ai_settings_flags(s: State) -> u32 needs { std.sys.Fs, std.sys.Env } {
     for i in 0..ids.len() { if preferred == ids[i] { flags = i.to_u32() << 9; break } }
     if cli_path(s.home, "codex") is .Some(_) { flags |= 4096 }
     if cli_path(s.home, "claude") is .Some(_) { flags |= 8192 }
-    flags | (effort_index(s.settings.codex_effort) << 14) | (effort_index(s.settings.claude_effort) << 17) | (flag(s.settings.compact) << 20)
+    flags | (effort_index(s.settings.codex_effort) << 14) | (effort_index(s.settings.claude_effort) << 17) | (flag(s.settings.compact) << 20) | (flag(s.settings.expand_snippets) << 21)
 }
 
 priv fn select_provider(mut s: State, index: u64) {
@@ -96,5 +96,9 @@ priv fn update_preference(mut s: State, code: u32, value: bool) {
     }
     if code == 18 { s.settings.glass = value }
     if code == 46 { s.settings.compact = value }
+    if code == 52 {
+        s.settings.expand_snippets = value
+        s.snippets_changed = true
+    }
     s.save = true
 }

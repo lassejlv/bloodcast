@@ -87,7 +87,8 @@ priv fn extension_ai(s: State, seq: u64) -> str needs { std.sys.Fs, std.sys.Env,
     }
     let cwd = std.path.join(s.data, "ask")
     std.sys.Fs.make_dir_all(cwd) catch { std.sys.IoError { .. } => return "$start,\"error\":\"Couldn’t prepare the Ask AI folder.\"}" }
-    let job = cli_job(s, provider, path)
+    // the bridge sends the extension's own prompt, so the job only provides argv and limits
+    let job = cli_job(s, provider, path, "")
     "$start,\"provider\":${std.json.encode(provider)},\"argv\":${std.json.encode(job.argv)},\"cwd\":${std.json.encode(cwd)},\"seconds\":${job.seconds}}"
 }
 

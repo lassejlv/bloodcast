@@ -116,6 +116,7 @@ priv fn applications(home: str) -> Vec<Row> needs { Native, std.sys.Fs, std.sys.
     let result = builtins()
     result.append_cloned(system_rows())
     result.append_cloned(window_rows())
+    result.append_cloned(ai_command_rows())
     append_apps(mut result, installed_apps(home))
     result
 }

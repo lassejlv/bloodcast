@@ -30,6 +30,54 @@ uint32_t bc_paste(uint32_t kind, const uint8_t *data, size_t len) {
 
 static NSInteger seen = -1;
 
+/**
+ * paste a snippet into the app being typed in and put the clipboard back
+ *
+ * @param data utf-8 text
+ * @param len text length
+ *
+ * @returns 1 when the paste was sent
+ */
+uint32_t bc_expand(const uint8_t *data, size_t len) {
+    @autoreleasepool {
+        NSRunningApplication *target = NSWorkspace.sharedWorkspace.frontmostApplication;
+        if (!target || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier || !CGPreflightPostEventAccess()) return 0;
+        NSPasteboard *pb = NSPasteboard.generalPasteboard;
+        NSMutableArray *saved = [NSMutableArray new];
+        for (NSPasteboardItem *item in pb.pasteboardItems) {
+            NSPasteboardItem *copy = [NSPasteboardItem new];
+            for (NSPasteboardType type in item.types) {
+                NSData *bytes = [item dataForType:type];
+                if (bytes) [copy setData:bytes forType:type];
+            }
+            [saved addObject:copy];
+        }
+        // transient keeps the snippet out of clipboard history, ours and other apps'
+        NSPasteboardItem *snippet = [NSPasteboardItem new];
+        [snippet setString:str(data, len) forType:NSPasteboardTypeString];
+        [snippet setData:[NSData data] forType:@"org.nspasteboard.TransientType"];
+        [pb clearContents];
+        if (![pb writeObjects:@[snippet]]) return 0;
+        NSInteger mine = pb.changeCount;
+        for (int i = 0; i < 2; i++) {
+            CGEventRef e = CGEventCreateKeyboardEvent(NULL, kVK_ANSI_V, i == 0);
+            if (!e) return 0;
+            CGEventSetFlags(e, kCGEventFlagMaskCommand);
+            CGEventSetIntegerValueField(e, kCGEventSourceUserData, snippetMarker);
+            CGEventPostToPid(target.processIdentifier, e);
+            CFRelease(e);
+        }
+        // give the app time to read it, and leave the clipboard alone if something else copied meanwhile
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (pb.changeCount != mine) return;
+            [pb clearContents];
+            if (saved.count) [pb writeObjects:saved];
+            seen = pb.changeCount;
+        });
+        return 1;
+    }
+}
+
 static NSString *focusedSelection(pid_t process) {
     AXUIElementRef target = AXUIElementCreateApplication(process);
     AXUIElementSetMessagingTimeout(target, 0.4);

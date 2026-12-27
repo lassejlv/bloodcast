@@ -50,6 +50,7 @@ priv struct Settings {
     glass: bool = true
     light: bool = false
     compact: bool = false
+    expand_snippets: bool = true
     history: bool = false
     ask_provider: str = ""
     codex_model: str = ""

@@ -78,6 +78,7 @@ priv fn event_loop(mut s: State)
                 leave(mut s)
             }
         }
+        sync_snippets(mut s)
         if s.save {
             s.save = false
             std.sys.Fs.write_atomic(std.path.join(s.data, "settings.json"), std.json.encode(s.settings)) catch {

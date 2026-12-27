@@ -26,11 +26,11 @@ test "CLI questions use stdin, a separate directory and limited tool access" {
     provide { std.sys.Env.Test } {
         let s = State { data: "/data", assets: ".", home: "/home", query: "--help; hello 'å'\nline two", ask_id: 17 }
         std.sys.Env.Test.set("BLOODCAST_CODEX_MODEL", "custom-model")
-        let codex = cli_job(s, "codex", "/tools with spaces/codex")
+        let codex = cli_job(s, "codex", "/tools with spaces/codex", s.query)
         assert codex.argv.contains("/tools with spaces/codex") && codex.argv.contains("exec")
         assert codex.argv.contains("read-only") && codex.argv.contains("--ephemeral") && codex.argv.contains("custom-model")
         assert codex.argv[codex.argv.len() - 1] == "-"
-        let claude = cli_job(s, "claude", "/tools/claude")
+        let claude = cli_job(s, "claude", "/tools/claude", s.query)
         assert claude.argv.contains("--print") && claude.argv.contains("--safe-mode")
         assert claude.argv.contains("--no-session-persistence") && claude.argv.contains("--tools") && claude.argv.contains("")
         for job in [codex, claude] {
@@ -70,13 +70,13 @@ test "the CLI models are independent, persistent and override environment defaul
         let s = State { home: "/home", data: "/data", assets: ".", query: "question" }
         s.settings = std.json.decode<Settings>("{\"ask_provider\":\"claude\"}")?
         assert cli_model(s.settings, "codex") == "environment-id"
-        assert !cli_job(s, "claude", "/bin/claude").argv.contains("--model")
+        assert !cli_job(s, "claude", "/bin/claude", "").argv.contains("--model")
         select_model(mut s, 42, "  test-codex  ")
         select_model(mut s, 43, "custom/claude:1")
         assert s.save && s.settings.ask_provider == "claude"
         s.settings = std.json.decode<Settings>(std.json.encode(s.settings))?
-        let codex = cli_job(s, "codex", "/bin/codex")
-        let claude = cli_job(s, "claude", "/bin/claude")
+        let codex = cli_job(s, "codex", "/bin/codex", "")
+        let claude = cli_job(s, "claude", "/bin/claude", "")
         assert codex.argv[codex.argv.len() - 3] == "--model" && codex.argv[codex.argv.len() - 2] == "test-codex"
         assert claude.argv[claude.argv.len() - 2] == "--model" && claude.argv[claude.argv.len() - 1] == "custom/claude:1"
         assert !codex.argv.contains("environment-id") && !claude.argv.contains("test-codex")
@@ -87,7 +87,7 @@ test "the CLI models are independent, persistent and override environment defaul
         select_model(mut s, 42, "")
         assert cli_model(s.settings, "codex") == "environment-id" && cli_model(s.settings, "claude") == "custom/claude:1"
         select_model(mut s, 43, "Automatic")
-        assert !cli_job(s, "claude", "/bin/claude").argv.contains("--model")
+        assert !cli_job(s, "claude", "/bin/claude", "").argv.contains("--model")
     }
 }
 
@@ -95,7 +95,7 @@ test "the CLI effort levels are independent, persistent and optional" {
     provide { std.sys.Env.Test, std.sys.MemFs } {
         let s = State { home: "/home", data: "/data", assets: ".", query: "question" }
         for provider in ["codex", "claude"] {
-            let job = cli_job(s, provider, "/bin/tool")
+            let job = cli_job(s, provider, "/bin/tool", "")
             assert !job.argv.contains("--effort") && job.seconds == 120
         }
         select_model(mut s, 42, "test-codex")
@@ -105,8 +105,8 @@ test "the CLI effort levels are independent, persistent and optional" {
         s.settings = std.json.decode<Settings>(std.json.encode(s.settings))?
         assert s.settings.codex_effort == "max" && s.settings.claude_effort == "low"
         assert ((ai_settings_flags(s) >> 14) & 7) == 5 && ((ai_settings_flags(s) >> 17) & 7) == 1
-        let codex = cli_job(s, "codex", "/bin/codex")
-        let claude = cli_job(s, "claude", "/bin/claude")
+        let codex = cli_job(s, "codex", "/bin/codex", "")
+        let claude = cli_job(s, "claude", "/bin/claude", "")
         assert codex.argv[codex.argv.len() - 3] == "--effort" && codex.argv[codex.argv.len() - 2] == "max"
         assert codex.argv[codex.argv.len() - 1] == "-" && codex.argv.contains("test-codex") && codex.seconds == 600
         assert claude.argv[claude.argv.len() - 2] == "--effort" && claude.argv[claude.argv.len() - 1] == "low"
@@ -115,9 +115,9 @@ test "the CLI effort levels are independent, persistent and optional" {
         select_effort(mut s, 44, 6)
         assert !s.save && s.settings.codex_effort == "max"
         select_effort(mut s, 44, 0)
-        assert s.save && !cli_job(s, "codex", "/bin/codex").argv.contains("--effort")
+        assert s.save && !cli_job(s, "codex", "/bin/codex", "").argv.contains("--effort")
         s.settings.claude_effort = "--other-flag"
-        assert !cli_job(s, "claude", "/bin/claude").argv.contains("--effort")
+        assert !cli_job(s, "claude", "/bin/claude", "").argv.contains("--effort")
     }
 }
 
@@ -139,4 +139,79 @@ test "model menus preserve custom choices and filter the local Codex catalog" {
         assert model_menu("second", ids) == "second\nshown\nsecond"
         assert model_menu("", ids) == "\nshown\nsecond"
     }
+}
+
+test "chat memory keeps recent turns whole, shrinks older ones and stays within budget" {
+    assert chat_prompt([], "first", 6000, 16000) == "first"
+    let chat: Vec<Turn> = []
+    for i in 0..30 {
+        let long = ""
+        for _ in 0..400 { long.push("word ") }
+        chat.push(Turn { title: "q$i", question: "question $i", answer: "answer $i $long" })
+    }
+    let prompt = chat_prompt(chat, "latest", 6000, 16000)
+    assert prompt.ends_with("User: latest") && prompt.contains("question 29") && prompt.contains("question 28")
+    // the oldest turns fall outside the budget instead of growing the prompt
+    assert !prompt.contains("question 0\n") && prompt.len() < 6400
+    // recent answers keep far more than older ones
+    let recent = prompt.find("answer 29") ?? 0
+    let older = prompt.find("answer 27") ?? 0
+    assert recent > older && older > 0
+    assert chat_prompt(chat, "latest", 6000, 16000).len() == prompt.len()
+    // a question near the bridge limit leaves no room for history
+    let huge = ""
+    for _ in 0..3199 { huge.push("abcde") }
+    assert chat_prompt(chat, huge, 6000, 16000).len() <= 16000
+    assert excerpt("  æøå æøå  ", 4) == "æø…" && excerpt("short", 10) == "short"
+}
+
+test "follow-ups go to the same provider with the conversation and Esc peels back one layer at a time" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.Process.Test } {
+        let s = State { data: "/", assets: ".", home: "/", page: .Ask }
+        send_question(mut s, "openai", "What is Blood?", "What is Blood?")
+        assert s.asking && s.query.is_empty() && s.outbox.len() == 1 && s.chat_provider == "openai"
+        assert s.detail.contains("What is Blood?") && s.detail.contains("Thinking…")
+        finish_ask(mut s, "A language.", "")
+        assert !s.asking && s.chat.len() == 1 && s.chat[0].provider == "openai"
+        assert s.rows[0].id == "answer" && s.rows[0].actions.contains("New Chat") && !s.rows[0].actions.contains("Send Follow-up")
+        s.query = "Who made it?"
+        refresh(mut s)
+        assert s.rows[0].id == "follow-up" && s.rows[0].actions[0] == "Send Follow-up"
+        let row = s.rows[0].clone()
+        provide { Native } { ask_action(mut s, row, "Send Follow-up") }
+        assert s.asking && s.outbox.len() == 2
+        assert s.outbox[1].contains("What is Blood?") && s.outbox[1].contains("A language.") && s.outbox[1].contains("Who made it?")
+        // typing while it answers doesn't throw the chat away
+        s.query = "and"
+        back(mut s)
+        assert s.query.is_empty() && s.asking
+        back(mut s)
+        assert !s.asking && s.query == "Who made it?" && s.chat.len() == 1
+        s.query = ""
+        back(mut s)
+        assert s.page != .Ask && s.chat.len() == 1
+        // coming back to Ask AI picks the conversation up again
+        navigate(mut s, .Ask)
+        assert s.detail.contains("A language.")
+    }
+}
+
+test "stale chats expire and AI commands are listed" {
+    provide { std.sys.Clock.Fixed } {
+        let s = State { data: ".", assets: ".", home: "." }
+        s.chat.push(Turn { title: "q", question: "q", answer: "a" })
+        s.chat_at = std.sys.Clock.now()
+        expire_chat(mut s)
+        assert s.chat.len() == 1
+        if std.sys.Clock.now() > chat_lifetime() {
+            s.chat_at = std.sys.Clock.now() - chat_lifetime() - 1
+            expire_chat(mut s)
+            assert s.chat.is_empty()
+        }
+    }
+    let ids: Set<str> = Set.new()
+    for command in ai_commands() { assert ids.insert(command.id.clone()) && command.id.starts_with("ai:") }
+    assert ai_command_rows().len() == ai_commands().len()
+    let .Some(fix) = find_ai_command("ai:fix") else { assert false; return }
+    assert fix.replaces && action_title(ai_command_rows()[0]) == "Run on Selection"
 }

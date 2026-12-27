@@ -24,6 +24,7 @@ priv fn action_title(row: Row) -> str {
             if row.id == "directory" { return "Open Folder" }
             if row.id == "history" { return "Enable" }
             if row.id == "create" { return "Create Note" }
+            if row.id.starts_with("ai:") { return "Run on Selection" }
             "Open Command"
         }
     }

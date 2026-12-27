@@ -1,0 +1,137 @@
+namespace bloodcast
+
+// one exchange in an Ask AI conversation, title is what the user sees and question is what was sent
+priv struct Turn {
+    title: str
+    question: str
+    answer: str
+    provider: str = ""
+}
+
+// chats only live in memory, so cap how much they can hold
+priv fn chat_turns() -> u64 { 40 }
+
+// a chat left alone this long starts over
+priv fn chat_lifetime() -> u64 { 1800000000000 }
+
+// drop the conversation once it has gone stale, so an old topic doesn't follow a new question
+priv fn expire_chat(mut s: State) needs { std.sys.Clock } {
+    if s.chat.is_empty() || s.asking { return }
+    if std.sys.Clock.now() - s.chat_at > chat_lifetime() { clear_chat(mut s) }
+}
+
+priv fn clear_chat(mut s: State) {
+    s.chat.clear()
+    s.chat_pastes = false
+    s.answer = ""
+}
+
+priv struct AiCommand {
+    id: str
+    title: str
+    keywords: str
+    instruction: str
+    // the answer replaces the selection, so Return pastes it back
+    replaces: bool = false
+}
+
+priv fn ai_commands() -> Vec<AiCommand> {
+    let keep = "Keep its meaning and language. Reply with only the rewritten text, without quotes or commentary."
+    [
+        AiCommand { id: "ai:fix", title: "Fix Spelling and Grammar", keywords: "ai correct typos proofread", replaces: true
+                    instruction: "Fix the spelling and grammar of the text below. Change nothing else. $keep" }
+        AiCommand { id: "ai:improve", title: "Improve Writing", keywords: "ai rewrite clearer edit", replaces: true
+                    instruction: "Improve the writing of the text below so it reads clearly and naturally. $keep" }
+        AiCommand { id: "ai:professional", title: "Change Tone to Professional", keywords: "ai rewrite formal business", replaces: true
+                    instruction: "Rewrite the text below in a professional tone. $keep" }
+        AiCommand { id: "ai:friendly", title: "Change Tone to Friendly", keywords: "ai rewrite casual warm", replaces: true
+                    instruction: "Rewrite the text below in a friendly tone. $keep" }
+        AiCommand { id: "ai:shorter", title: "Make Shorter", keywords: "ai rewrite concise shorten", replaces: true
+                    instruction: "Make the text below shorter while keeping what matters. $keep" }
+        AiCommand { id: "ai:summarize", title: "Summarize", keywords: "ai summary tldr",
+                    instruction: "Summarize the text below in a few short sentences, in the same language." }
+        AiCommand { id: "ai:explain", title: "Explain This in Simple Terms", keywords: "ai explain simplify eli5",
+                    instruction: "Explain the text below in simple terms, in the same language." }
+        AiCommand { id: "ai:bugs", title: "Find Bugs in Code", keywords: "ai code review debug",
+                    instruction: "Find bugs in the code below. List each problem with a short fix. Say so if you find none." }
+    ]
+}
+
+priv fn ai_command_rows() -> Vec<Row> {
+    let rows: Vec<Row> = []
+    for command in ai_commands() {
+        rows.push(Row { id: command.id.clone(), title: command.title.clone(), subtitle: "AI Command", icon: "sparkles", keywords: command.keywords.clone() })
+    }
+    rows
+}
+
+priv fn find_ai_command(id: str) -> Option<AiCommand> {
+    for command in ai_commands() { if command.id == id { return .Some(command.clone()) } }
+    .None
+}
+
+// fold earlier turns into the prompt so every provider gets the context without a messages api.
+// the last two turns go in nearly whole and older ones shrink, all within a fixed budget,
+// so a long chat costs about the same per message as a short one
+priv fn chat_prompt(chat: Vec<Turn>, question: str, budget: u64, limit: u64) -> str {
+    if chat.is_empty() { return question.clone() }
+    let head = "This is a conversation between a user and an assistant. Earlier messages may be shortened. Reply to the user's last message.\n\n"
+    let tail = "User: $question"
+    if head.len() + tail.len() >= limit { return question.clone() }
+    let room = std.num.min(budget, limit - head.len() - tail.len())
+    let used: u64 = 0
+    let kept: Vec<str> = []
+    let i = chat.len()
+    while i > 0 {
+        i -= 1
+        let recent = chat.len() - i <= 2
+        let block = "User: ${excerpt(chat[i].question, if recent { 1500 } else { 200 })}\n\nAssistant: ${excerpt(chat[i].answer, if recent { 2000 } else { 300 })}\n\n"
+        if used + block.len() > room { break }
+        used += block.len()
+        kept.push(block)
+    }
+    let out = head.clone()
+    let j = kept.len()
+    while j > 0 {
+        j -= 1
+        out.push(kept[j])
+    }
+    out.push(tail)
+    out
+}
+
+// how much earlier conversation a provider gets, apple's on-device model has a small context window
+priv fn history_budget(provider: str) -> u64 { if provider == "apple" { 2500 } else { 6000 } }
+
+// the whole prompt, matching what the bridge accepts
+priv fn prompt_limit(provider: str) -> u64 { if provider == "apple" { 6000 } else { 16000 } }
+
+// the conversation shown in the detail pane, with the pending question while waiting
+priv fn transcript(s: State) -> str {
+    let out = ""
+    for turn in s.chat {
+        if !out.is_empty() { out.push("\n\n\n") }
+        out.push("You\n${turn.title}\n\n${provider_name(turn.provider)}\n${turn.answer}")
+    }
+    if s.asking {
+        if !out.is_empty() { out.push("\n\n\n") }
+        out.push("You\n${s.asked_title}\n\n${provider_name(s.chat_provider)}\nThinking…")
+    }
+    out
+}
+
+priv fn chat_note(s: State) -> str {
+    let out = if s.chat.is_empty() { "" } else { s.chat[0].title.split("\n")[0].clone() }
+    out.push("\n\n")
+    out.push(transcript(s))
+    out
+}
+
+// cut long selections in what the user sees, the full text still goes to the model
+priv fn excerpt(text: str, limit: u64) -> str {
+    let trimmed = text.trim()
+    if trimmed.len() <= limit { return trimmed }
+    let out = trimmed[0..trimmed.floor_char_boundary(limit)].clone()
+    out.push("…")
+    out
+}

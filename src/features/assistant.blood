@@ -24,12 +24,17 @@ priv fn default_provider(settings: Settings) -> str {
 priv fn ask_rows(mut s: State) {
     s.rows.clear()
     s.selected = 0
-    if !s.answer.is_empty() {
-        s.detail = s.answer.clone()
-        s.rows.push(Row { id: "answer", title: "Answer", actions: ["Copy Answer", "Save as Note", "New Question"] })
+    if s.asking || !s.chat.is_empty() {
+        s.detail = transcript(s)
+        if s.asking { return }
+        let labels: Vec<str> = []
+        if !s.query.trim().is_empty() { labels.push("Send Follow-up") }
+        if s.chat_pastes && (s.capabilities & 16) != 0 { labels.push("Paste to Active App") }
+        labels.append_cloned(["Copy Answer", "Copy Conversation", "Save as Note", "New Chat"])
+        let follow = !s.query.trim().is_empty()
+        s.rows.push(Row { id: if follow { "follow-up" } else { "answer" }, title: if follow { "Ask Follow-up" } else { "Answer" }, actions: labels })
         return
     }
-    if s.asking { s.detail = "Waiting for an answer…"; return }
     s.detail = ""
     let preferred = default_provider(s.settings)
     for id in providers() {
@@ -49,47 +54,107 @@ priv fn finish_ask(mut s: State, text: str, error: str) {
     s.asking = false
     s.ask_direct = false
     s.answer = text.clone()
-    if text.is_empty() { toast(mut s, .Failure, error) }
+    if text.is_empty() {
+        toast(mut s, .Failure, error)
+        // give the question back so it can be sent again
+        if s.query.is_empty() && !s.asked_title.contains("\n") { s.query = s.asked_title.clone() }
+    } else {
+        s.chat.push(Turn { title: s.asked_title.clone(), question: s.asked.clone(), answer: text.clone(), provider: s.chat_provider.clone() })
+        if s.chat.len() > chat_turns() { let _ = s.chat.remove(0) ?? Turn { title: "", question: "", answer: "" } }
+    }
+    s.asked = ""
+    s.asked_title = ""
     s.changed = true
     if s.page == .Ask { refresh(mut s) }
 }
 
-priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.Process, std.sys.Fs, std.sys.Env } {
-    if row.id == "answer" {
-        if label == "Save as Note" {
-            let content = "${s.query}\n\n${s.answer}"
-            edit_note(mut s, "", content)
-        } else if label == "Copy Answer" {
-            if Native.copy(s.answer) == 1 { s.hide = s.hotkey }
-        } else { navigate(mut s, .Ask) }
-        return
-    }
-    if s.query.trim().is_empty() { toast(mut s, .Failure, "Type your question first"); return }
-    if row.id == "codex" || row.id == "claude" {
-        if s.query.len() > 16000 { toast(mut s, .Failure, "Shorten the question to 16 KB or less."); return }
-        let .Some(path) = cli_path(s.home, row.id) else {
-            toast(mut s, .Failure, "${row.title} not found. Check your installation.")
+// stop waiting for the current answer but keep the conversation so far
+priv fn cancel_ask(mut s: State) {
+    if s.asking && !s.ask_direct { s.outbox.push("{\"op\":\"cancel-ask\"}") }
+    // late results carry the old id and get dropped
+    s.ask_id += 1
+    s.asking = false
+    s.ask_direct = false
+    if !s.asked_title.contains("\n") { s.query = s.asked_title.clone() }
+    s.asked = ""
+    s.asked_title = ""
+    refresh(mut s)
+}
+
+// ask a provider, with the earlier turns of the conversation as context
+priv fn send_question(mut s: State, provider: str, title: str, question: str) needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if question.trim().is_empty() { toast(mut s, .Failure, "Type your question first"); return }
+    if question.len() > 16000 { toast(mut s, .Failure, "Shorten the question to 16 KB or less."); return }
+    if s.asking { toast(mut s, .Info, "Wait for the answer, or press Esc to stop it"); return }
+    let prompt = chat_prompt(s.chat, question, history_budget(provider), prompt_limit(provider))
+    if provider == "codex" || provider == "claude" {
+        let .Some(path) = cli_path(s.home, provider) else {
+            toast(mut s, .Failure, "${provider_name(provider)} not found. Check your installation.")
             return
         }
         std.sys.Fs.make_dir_all(std.path.join(s.data, "ask")) catch { std.sys.IoError { .. } => {
             toast(mut s, .Failure, "Couldn’t prepare the Ask AI folder.")
             return
         } }
-        s.asking = true
-        s.ask_direct = true
-        s.ask_id += 1
-        request_job(mut s, move cli_job(s, row.id, path))
-        ask_rows(mut s)
-        return
     }
+    s.chat_provider = provider.clone()
+    s.chat_at = std.sys.Clock.now()
+    s.asked = question.clone()
+    s.asked_title = title.clone()
+    s.query = ""
     s.asking = true
     s.ask_id += 1
-    s.ask_direct = row.id == "apple"
-    if row.id == "apple" {
-        request_job(mut s, move Job { kind: "ask", argv: [helper_path("Assistant"), "ask"], input: std.bytes.of_str(s.query), seq: s.ask_id, seconds: 60 })
-        ask_rows(mut s)
+    s.ask_direct = provider == "apple" || provider == "codex" || provider == "claude"
+    if provider == "codex" || provider == "claude" {
+        let path = cli_path(s.home, provider) ?? ""
+        request_job(mut s, move cli_job(s, provider, path, prompt))
+    } else if provider == "apple" {
+        request_job(mut s, move Job { kind: "ask", argv: [helper_path("Assistant"), "ask"], input: std.bytes.of_str(prompt), seq: s.ask_id, seconds: 60 })
+    } else {
+        s.outbox.push("{\"op\":\"ask\",\"seq\":${s.ask_id},\"provider\":${std.json.encode(provider)},\"prompt\":${std.json.encode(prompt)}}")
+    }
+    ask_rows(mut s)
+}
+
+priv fn last_answer(s: State) -> str { if s.chat.is_empty() { "" } else { s.chat[s.chat.len() - 1].answer.clone() } }
+
+priv fn ask_action(mut s: State, row: Row, label: str) needs { Native, std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let question = s.query.trim()
+    if row.id == "answer" || row.id == "follow-up" {
+        match label {
+            "Send Follow-up" => {
+                let provider = s.chat_provider.clone()
+                send_question(mut s, provider, question, question)
+            }
+            "Paste to Active App" => s.paste_pending = last_answer(s)
+            "Copy Answer" => { if Native.copy(last_answer(s)) == 1 { s.hide = s.hotkey } }
+            "Copy Conversation" => { if Native.copy(transcript(s)) == 1 { s.hide = s.hotkey } }
+            "Save as Note" => edit_note(mut s, "", chat_note(s))
+            _ => {
+                clear_chat(mut s)
+                navigate(mut s, .Ask)
+            }
+        }
         return
     }
-    s.outbox.push("{\"op\":\"ask\",\"seq\":${s.ask_id},\"provider\":${std.json.encode(row.id)},\"prompt\":${std.json.encode(s.query)}}")
-    ask_rows(mut s)
+    send_question(mut s, row.id, question, question)
+}
+
+// run a built in AI command on the text selected in the app in front
+priv fn ai_command(mut s: State, id: str) needs { Native, std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let .Some(command) = find_ai_command(id) else { return }
+    let buffer = std.buf.filled<u8>(1048576, 0)
+    let bytes = std.buf.slice_u8_mut(mut buffer, 0, 1048576)
+    let count = Native.selection(mut bytes).to_u64()
+    if count == 0 || count > bytes.len { toast(mut s, .Failure, "Select some text in another app first"); return }
+    let text = std.text.from_utf8_lossy(bytes[0..count])
+    if text.trim().is_empty() { toast(mut s, .Failure, "Select some text in another app first"); return }
+    if text.len() > 12000 { toast(mut s, .Failure, "Select less text, up to 12,000 characters."); return }
+    // the selection is new context, so it starts its own chat
+    clear_chat(mut s)
+    navigate(mut s, .Ask)
+    s.chat_pastes = command.replaces
+    let prompt = "${command.instruction}\n\nText:\n\"\"\"\n$text\n\"\"\""
+    let provider = default_provider(s.settings)
+    send_question(mut s, provider, "${command.title}\n${excerpt(text, 280)}", prompt)
 }

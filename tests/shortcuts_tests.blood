@@ -90,3 +90,25 @@ test "quicklink prompts stay local and keep the chosen action while typing" {
         assert s.query.is_empty()
     }
 }
+
+test "snippet keywords reach the native watcher and expansion picks the right snippet" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Process.Test, Native } {
+        let defaults = std.json.decode<Settings>("{}")?
+        assert defaults.expand_snippets
+        let s = State { home: "/", data: "/", assets: "." }
+        assert save_shortcut(mut s, "Name: Address\nKeyword: ;addr\n1 Infinite Loop") == ""
+        assert save_shortcut(mut s, "Name: No keyword\nKeyword: \nplain") == ""
+        assert save_shortcut(mut s, "Name: Greeting\nKeyword: hi\nHello {argument}") == ""
+        let address = s.shortcuts.snippets[0].id.clone()
+        let greeting = s.shortcuts.snippets[2].id.clone()
+        assert snippet_keys(s) == "$address\t;addr\n$greeting\thi"
+        update_preference(mut s, 52, false)
+        assert !s.settings.expand_snippets && s.snippets_changed && s.save
+        // expanding pastes into the front app for real, so only its decisions are tested here
+        assert find_snippet(s, "snippet-gone") is .None
+        let .Some(found) = find_snippet(s, greeting) else { assert false; return }
+        assert found.name == "Greeting" && takes_input(found)
+        let .Some(plain) = find_snippet(s, address) else { assert false; return }
+        assert !takes_input(plain)
+    }
+}

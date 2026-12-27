@@ -60,7 +60,11 @@ Keyword: gh
 https://github.com/search?q={query}
 ```
 
-Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Bloodcast to use one, or give it a hotkey. It doesn't watch what you type in other apps.
+Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Bloodcast to use one, or give it a hotkey.
+
+On a Mac, typing a snippet's keyword in any app replaces it with the snippet right away, as long as the keyword starts a word. `addr` expands after a space or at the start of a line, but not inside `maddr`. Keywords that start with a symbol, like `;addr`, expand anywhere. Snippets with `{argument}` open Bloodcast to ask for it, then paste into the app you were typing in. Your clipboard is put back afterwards, and the snippet stays out of clipboard history.
+
+This needs Accessibility access and doesn't work in password fields. Turn it off with **Expand snippets** in **Settings → General**. If one keyword starts another, like `addr` and `address`, the shorter one always wins, so give them distinct keywords. Linux and Windows don't expand snippets in other apps yet.
 
 Templates are saved as plain text, so keep secrets out of them.
 
@@ -113,6 +117,20 @@ Open **Bloodcast Settings → Ask AI** to choose a default. On Mac and Windows, 
 - **Ollama** runs locally on `127.0.0.1:11434`. It uses `llama3.2` unless you set `BLOODCAST_OLLAMA_MODEL`. You need to download the model yourself.
 - **Codex CLI** and **Claude Code** use the command line tools installed on your computer. Sign in from Terminal with `codex login` or `claude auth login`. Bloodcast runs a new noninteractive session for each question. You don’t need a separate Bloodcast API key.
 - **OpenAI** and **Anthropic** need `BLOODCAST_OPENAI_KEY` or `BLOODCAST_ANTHROPIC_KEY`. Change the model with `BLOODCAST_OPENAI_MODEL` or `BLOODCAST_ANTHROPIC_MODEL`.
+
+### Follow-up questions
+
+After an answer, type a follow-up and press Return to keep the conversation going with the same provider. `⌘K` can copy the answer or the whole conversation, save it as a note, or start a **New Chat**. `Esc` clears what you typed, then stops an answer that's still coming, then goes back.
+
+The conversation stays when you close Bloodcast or leave Ask AI, so `Tab` on the home screen carries on where you left off. It starts over after 30 minutes without a new question. Conversations live in memory only and are never saved unless you choose **Save as Note**.
+
+To keep costs steady, each follow-up sends a short version of the conversation instead of all of it. The last two exchanges go in nearly whole, older ones are shortened, and the oldest drop out. A long conversation uses about as many tokens per question as a short one, but the provider may forget details from much earlier.
+
+### AI Commands
+
+Select text in any app, open Bloodcast and run **Fix Spelling and Grammar**, **Improve Writing**, **Change Tone to Professional**, **Change Tone to Friendly**, **Make Shorter**, **Summarize**, **Explain This in Simple Terms** or **Find Bugs in Code**. They use your default provider and open as a new conversation, so you can ask follow-ups. For the ones that rewrite text, Return pastes the result over your selection. Give a command a hotkey to run it without opening Bloodcast. Reading the selection needs Accessibility access on a Mac. They read only what you selected, never your clipboard.
+
+### Privacy and limits
 
 The CLIs run locally and may send your question to a remote model. Bloodcast sends it as soon as you ask, without a confirmation. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
 

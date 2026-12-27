@@ -83,6 +83,14 @@ priv struct State {
     asking: bool = false
     ask_direct: bool = false
     ask_id: u64 = 0
+    // the current Ask AI conversation, kept in memory only until New Chat or it goes stale
+    chat: Vec<Turn> = []
+    chat_at: u64 = 0
+    chat_provider: str = ""
+    // the answer replaces selected text, so pasting it is the main action
+    chat_pastes: bool = false
+    asked: str = ""
+    asked_title: str = ""
     columns: u64 = 0
     depth: u64 = 0
     shortcuts: Shortcuts = Shortcuts {}
@@ -96,6 +104,8 @@ priv struct State {
     system_title: str = ""
     system_command: Vec<str> = []
     uninstalling: str = ""
+    // set when snippet keywords or the expansion setting change, so the native watcher gets them
+    snippets_changed: bool = true
     moment: Moment = Moment {}
     places: Map<str, str> = Map.new()
     reading: Reading = Reading {}

@@ -2595,6 +2595,18 @@ uint32_t bc_quit(const uint8_t *path, size_t len) {
     return 0;
 }
 
+void bc_snippets(uint32_t on, const uint8_t *data, size_t len) {
+    (void)on;
+    (void)data;
+    (void)len;
+}
+
+uint32_t bc_expand(const uint8_t *data, size_t len) {
+    (void)data;
+    (void)len;
+    return 0;
+}
+
 uint32_t bc_related(const uint8_t *word, size_t len, uint8_t *data, size_t cap) {
     (void)word; (void)len; (void)data; (void)cap;
     return 0;

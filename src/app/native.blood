@@ -18,6 +18,10 @@ priv extern service Native {
     fn lock() -> u32 = "bc_lock"
     // ask every running copy of the app at path to quit, returns how many were asked
     fn quit(path: [u8]) -> u32 = "bc_quit"
+    // watch typing in other apps for these keywords, one id and keyword per line split by a tab
+    fn snippets(on: u32, keys: [u8]) = "bc_snippets"
+    // paste into the app being typed in and restore the clipboard, returns 1 when sent
+    fn expand(text: [u8]) -> u32 = "bc_expand"
     fn grid(data: [u8]) = "bc_grid"
     fn emoji_version() -> u32 = "bc_emoji_version"
     fn related(word: [u8], mut data: [u8]) -> u32 = "bc_related"

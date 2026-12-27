@@ -23,6 +23,7 @@ Package {
                 "native/macos/Onboarding.m",
                 "native/macos/WindowManagement.m",
                 "native/macos/Clipboard.m",
+                "native/macos/Snippets.m",
                 "native/macos/Updates.m",
                 "native/macos/EmojiGrid.m"
             ]

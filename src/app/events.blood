@@ -6,6 +6,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
     if kind == 0 { return }
     if kind == 11 { s.quit = true; return }
     if kind == 50 && index <= text.len { bar_event(mut s, std.text.from_utf8_lossy(text[0..index])); return }
+    if kind == 53 && index <= text.len { expand_snippet(mut s, std.text.from_utf8_lossy(text[0..index])); return }
     if kind == 9 && s.window != .Panel {
         // The launcher opens next to Settings on a Mac. An unsaved note or an open dialog comes forward instead.
         if s.window == .Preferences && std.os.target() is .MacOs { show_panel(mut s) } else { Native.front() }
@@ -25,7 +26,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
         }
         return
     }
-    if (kind >= 16 && kind <= 21) || kind == 39 || (kind >= 41 && kind <= 46) || kind == 51 {
+    if (kind >= 16 && kind <= 21) || kind == 39 || (kind >= 41 && kind <= 46) || kind == 51 || kind == 52 {
         settings_event(mut s, kind, index, text)
         return
     }
@@ -75,7 +76,8 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
     if !s.visible { return }
     if kind == 10 { if s.hotkey && !s.auth { dismiss(mut s) }; return }
     if kind == 1 && index <= text.len {
-        if s.page == .Ask && (s.asking || !s.answer.is_empty()) { navigate(mut s, .Ask) }
+        // typing during a conversation writes the follow-up, only a first question being answered starts over
+        if s.page == .Ask && s.chat.is_empty() && s.asking { navigate(mut s, .Ask) }
         s.query = std.text.from_utf8_lossy(text[0..index])
         s.status = ""
         if s.page == .Home || s.page == .Calculator { read_moment(mut s) }
@@ -168,7 +170,7 @@ priv fn handle(mut s: State, event: u32, text: [u8]) needs { Native, std.sys.Env
 
 // The settings window can stay open while the launcher is used, so its events count in any window.
 priv fn settings_event(mut s: State, kind: u32, index: u64, text: [u8]) needs { Native, std.sys.Env, std.sys.Process, std.sys.Fs } {
-    if (kind >= 16 && kind <= 18) || kind == 46 { update_preference(mut s, kind, index == 1) }
+    if (kind >= 16 && kind <= 18) || kind == 46 || kind == 52 { update_preference(mut s, kind, index == 1) }
     if kind == 19 && !open_path(std.path.join(s.data, "extensions"), false, false) {
         toast(mut s, .Failure, "Couldn’t open extensions folder")
     }

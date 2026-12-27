@@ -46,7 +46,7 @@ priv fn cli_path(home: str, provider: str) -> Option<str> needs { std.sys.Env, s
     .None
 }
 
-priv fn cli_job(s: State, provider: str, path: str) -> Job needs { std.sys.Env } {
+priv fn cli_job(s: State, provider: str, path: str, question: str) -> Job needs { std.sys.Env } {
     let argv: Vec<str> = []
     let script = on_windows() && !std.text.lower(path).ends_with(".exe")
     if script { argv.append_cloned(["cmd.exe", "/d", "/c", "call"]) }
@@ -81,7 +81,7 @@ priv fn cli_job(s: State, provider: str, path: str) -> Job needs { std.sys.Env }
         argv.push(effort.clone())
     }
     if provider == "codex" { argv.push("-") }
-    let prompt = "Answer the following question directly in plain text. Do not use tools, inspect files or perform actions.\n\n${s.query}"
+    let prompt = "Reply to the following directly in plain text. Do not use tools, inspect files or perform actions.\n\n$question"
     let seconds: u64 = if effort_index(effort) >= 3 { 600 } else { 120 }
     Job { kind: "ask", note: provider.clone(), argv, cwd: std.path.join(s.data, "ask"),
           input: std.bytes.of_str(prompt), seq: s.ask_id, seconds }

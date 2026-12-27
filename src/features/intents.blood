@@ -184,11 +184,15 @@ priv fn finish_reader(mut s: State, query: str, text: str) {
     s.changed = true
 }
 
-priv fn ask_now(mut s: State) needs { Native, std.sys.Process, std.sys.Fs, std.sys.Env } {
+priv fn ask_now(mut s: State) needs { Native, std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     let query = s.query.trim()
+    // a recent chat carries on, so Tab works as a follow-up too
+    expire_chat(mut s)
     navigate(mut s, .Ask)
     if query.is_empty() { return }
     s.query = query
+    refresh(mut s)
+    if s.rows.is_empty() { return }
     if std.os.target() is .MacOs || !s.settings.ask_provider.is_empty() {
         let row = s.rows[s.selected].clone()
         ask_action(mut s, row, action_title(row))

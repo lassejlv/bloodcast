@@ -161,7 +161,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 - (void)controlTextDidChange:(NSNotification *)note { [self filterPages]; }
 
 - (void)filterPages {
-    NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome",
+    NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome snippets expand keyword text replacement typing",
                        @"appearance theme light dark translucent background glass transparency compact mode size window",
                        @"clipboard history privacy encrypted storage copy paste",
                        @"extensions raycast store manage install uninstall remove disable commands configure folder plugins",
@@ -250,8 +250,9 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     if (sender.tag == 18) _glass = on;
     if (sender.tag == 39) _extensions = on;
     if (sender.tag == 46) _flags = (_flags & ~(1u << 20)) | (on ? 1u << 20 : 0);
+    if (sender.tag == 52) _flags = (_flags & ~(1u << 21)) | (on ? 1u << 21 : 0);
     emit((uint32_t)sender.tag | (on ? 256 : 0));
-    if (sender.tag != 18 && sender.tag != 46) [self showPage];
+    if (sender.tag != 18 && sender.tag != 46 && sender.tag != 52) [self showPage];
 }
 
 - (void)chooseLook:(LookChoice *)sender {
@@ -289,7 +290,10 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
         group(@[header]),
         section(@"Keyboard", @[
             row(@"Open Bloodcast", nil, shortcut),
-            row(@"Hotkeys and aliases", @"Assign shortcuts to apps and commands.", [self button:@"Manage…" destination:Hotkeys])
+            row(@"Hotkeys and aliases", @"Assign shortcuts to apps and commands.", [self button:@"Manage…" destination:Hotkeys]),
+            row(@"Expand snippets", _flags & 64 ? @"Needs Accessibility access in System Settings → Privacy & Security." :
+                @"Type a snippet’s keyword in any app to replace it with the snippet.",
+                [self toggle:@"Expand snippets" code:52 value:(_flags & (1u << 21)) != 0])
         ]),
         section(@"Applications and extensions", @[
             row(@"Refresh index", @"Bloodcast checks for application changes in the background every minute.", refresh)

@@ -638,6 +638,7 @@ void bc_close(void) {
             FSEventStreamRelease(applicationChanges);
             applicationChanges = NULL;
         }
+        stopSnippets();
         if (hotKey) UnregisterEventHotKey(hotKey);
         for (uint32_t slot = 1; slot <= 256; slot++) bc_bind(slot, 0, 0);
         if (keyHandler) RemoveEventHandler(keyHandler);

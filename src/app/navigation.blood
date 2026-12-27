@@ -90,6 +90,8 @@ priv fn navigate(mut s: State, page: Page) {
     s.answer = ""
     s.asking = false
     s.ask_direct = false
+    s.asked = ""
+    s.asked_title = ""
     if s.page == .Plugin && !s.plugin.is_empty() {
         s.outbox.push("{\"op\":\"close\"}")
     }
@@ -139,7 +141,13 @@ priv fn step(mut s: State, down: bool) {
 }
 
 priv fn back(mut s: State) {
-    if s.page == .Ask && (s.asking || !s.answer.is_empty()) { navigate(mut s, .Ask); return }
+    if s.page == .Ask && (s.asking || !s.chat.is_empty()) {
+        // a typed follow-up goes first, then a pending answer, then the conversation
+        if !s.chat.is_empty() && !s.query.is_empty() { s.query = ""; refresh(mut s); return }
+        if !s.chat.is_empty() && s.asking { cancel_ask(mut s); return }
+        // a first question still being answered starts over, a conversation stays for later
+        if s.chat.is_empty() { navigate(mut s, .Ask); return }
+    }
     if !s.query.is_empty() && !(s.page == .Plugin && s.depth > 0) {
         s.query = ""
         if s.page == .Store { query_market(mut s, false) }
