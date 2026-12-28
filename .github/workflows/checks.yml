@@ -92,7 +92,7 @@ jobs:
           curl -fsSL --retry 3 -o bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/$BUN.zip"
           echo "$BUN_SHA256  bun.zip" > bun.sha256
           sha256sum -c bun.sha256
-          unzip -q bun.zip
+          if [[ "$RUNNER_OS" == Windows ]]; then 7z x -bso0 bun.zip; else unzip -q bun.zip; fi
           echo "$RUNNER_TEMP/$BUN" >> "$GITHUB_PATH"
 
       - name: Check formatting
@@ -100,10 +100,12 @@ jobs:
         run: cargo fmt --check
 
       - name: Clippy
+        if: '!cancelled()'
         run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
       - name: Rust tests
-        run: cargo test --locked
+        if: '!cancelled()'
+        run: cargo test --locked --no-fail-fast
 
       - name: Native Mac tests
         if: runner.os == 'macOS'
@@ -116,10 +118,12 @@ jobs:
           swiftc -target arm64-apple-macos26.0 -parse-as-library -typecheck native/macos/Assistant.swift
 
       - name: Release build
+        if: '!cancelled()'
         run: cargo build --release --locked
 
       # the parts that run without a display, and the Mac's bash 3.2 only stops on a failed test, not on [[ ]]
       - name: Start the release build
+        if: '!cancelled()'
         run: |
           home=$(mktemp -d)
           [[ "$RUNNER_OS" != Windows ]] || home=$(cygpath -m "$home")
@@ -137,6 +141,7 @@ jobs:
           grep -q quarterly-report.txt <<< "$found"
 
       - name: Bridge tests
+        if: '!cancelled()'
         run: |
           bun install --cwd bridge --frozen-lockfile --ignore-scripts
           cd bridge
