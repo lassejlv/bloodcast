@@ -68,7 +68,7 @@ fn danish_letters_match_in_either_case_and_rank_like_any_other() {
         ["Årsrapport", "old-årsrapport.pdf"]
     );
     assert_eq!(found(&names, "øl"), ["Øl.txt"]);
-    assert_eq!(found(&names, "ærø"), ["broken on purpose"]);
+    assert_eq!(found(&names, "ærø"), ["ÆRØ.md"]);
     assert_eq!(found(&["ΣΑΣΑΣ"], "σασας".trim_end_matches('ς')), ["ΣΑΣΑΣ"]);
 }
 
