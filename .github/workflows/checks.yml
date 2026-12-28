@@ -49,7 +49,7 @@ jobs:
           if [[ -n "$base" ]]; then
             files=$(git diff --name-only --no-renames "$base" HEAD)
             echo "$files"
-            grep -qvE '^docs/|\.md$' <<< "$files" || code=false
+            grep -qvE '^docs/|^\.github/|\.md$' <<< "$files" || code=false
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
