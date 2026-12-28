@@ -66,7 +66,7 @@ pub(crate) fn snapshot_windows(s: &mut State) {
         s.targets = target_rows(&String::from_utf8_lossy(output));
         if s.targets.is_empty() {
             s.status = "No other windows are open".into();
-        } else if s.capabilities & 64 != 0 && s.filter != 1 {
+        } else if !native::access() && s.filter != 1 {
             s.status = "Window titles need Accessibility access".into();
             for target in &mut s.targets {
                 target.actions.push("Open Accessibility Settings".into());

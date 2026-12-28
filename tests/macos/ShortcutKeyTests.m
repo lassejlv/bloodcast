@@ -69,8 +69,57 @@ static void expectMatch(NSString *layout, unsigned short code, NSEventModifierFl
     }
 }
 
+static void expectPressed(NSString *layout, unsigned short code, NSEventModifierFlags flags, NSString *expected) {
+    // #given
+    NSEvent *event = layoutEvent(layout, code, flags);
+
+    // #when
+    NSString *pressed = pressedShortcut(event);
+
+    // #then
+    if (pressed != expected && ![pressed isEqual:expected]) {
+        NSLog(@"%@ key %hu flags %lu pressed %@, expected %@", layout, code, (unsigned long)flags, pressed, expected);
+        exit(1);
+    }
+}
+
+static void expectKey(NSString *layout, uint32_t character, NSInteger expected) {
+    // #given
+    LayoutEvent *event = (LayoutEvent *)layoutEvent(layout, 0, 0);
+
+    // #when
+    NSInteger code = keyCodeTyping(event.layout, character);
+
+    // #then
+    if (code != expected) {
+        NSLog(@"%@ types %C with key %ld, expected %ld", layout, (unichar)character, (long)code, (long)expected);
+        exit(1);
+    }
+}
+
 int main(void) {
     @autoreleasepool {
+        NSEventModifierFlags control = NSEventModifierFlagControl, option = NSEventModifierFlagOption;
+        expectPressed(@"Danish", kVK_ANSI_Period, control, @"Ctrl+.");
+        expectPressed(@"US", kVK_ANSI_Period, control, @"Ctrl+.");
+        expectPressed(@"Danish", kVK_ANSI_Minus, control, @"Ctrl++");
+        expectPressed(@"Danish", kVK_ANSI_LeftBracket, control | option, @"Ctrl+Option+Å");
+        expectPressed(@"Danish", kVK_ANSI_Period, control | NSEventModifierFlagShift, @"Ctrl+Shift+.");
+        expectPressed(@"Danish", kVK_ANSI_Period, NSEventModifierFlagCommand, nil);
+        expectPressed(@"Danish", kVK_ANSI_Period, 0, nil);
+        expectPressed(@"Danish", kVK_Return, control, nil);
+        expectPressed(@"Danish", kVK_Delete, option, nil);
+
+        expectKey(@"Danish", '.', kVK_ANSI_Period);
+        expectKey(@"Danish", ',', kVK_ANSI_Comma);
+        expectKey(@"Danish", '-', kVK_ANSI_Slash);
+        expectKey(@"Danish", '+', kVK_ANSI_Minus);
+        expectKey(@"Danish", 0xC5, kVK_ANSI_LeftBracket);
+        expectKey(@"Danish", ':', -1);
+        expectKey(@"US", '-', kVK_ANSI_Minus);
+        expectKey(@"US", '/', kVK_ANSI_Slash);
+        expectKey(@"Dvorak", '.', kVK_ANSI_E);
+
         NSEventModifierFlags cmd = NSEventModifierFlagCommand;
         expectShortcut(@"Russian", kVK_ANSI_K, cmd, @"k");
         expectShortcut(@"Russian", kVK_ANSI_K, NSEventModifierFlagControl, @"л");

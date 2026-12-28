@@ -246,7 +246,7 @@ fn run_shortcut_action(s: &mut State, kind: u32) {
 }
 
 fn panel_event(s: &mut State, kind: u32, index: u64, payload: Option<String>) {
-    if kind == 1
+    if matches!(kind, 1 | 57)
         && let Some(query) = &payload
     {
         type_query(s, query.clone());

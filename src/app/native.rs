@@ -15,6 +15,12 @@ mod ffi {
         pub(super) fn bc_launch_key(spotlight: u32) -> u32;
         #[cfg(target_os = "macos")]
         pub(super) fn bc_menu_bar(on: u32);
+        #[cfg(target_os = "macos")]
+        pub(super) fn bc_recording(on: u32);
+        #[cfg(target_os = "macos")]
+        pub(super) fn bc_access() -> u32;
+        #[cfg(target_os = "macos")]
+        pub(super) fn bc_ask_access();
         pub(super) fn bc_window(action: u32) -> u32;
         pub(super) fn bc_targets(data: *mut u8, data_len: usize) -> u32;
         pub(super) fn bc_focus(index: u32) -> u32;
@@ -204,6 +210,32 @@ pub(crate) fn launch_key(spotlight: u32) -> u32 {
 #[cfg(target_os = "macos")]
 pub(crate) fn menu_bar(on: u32) {
     native!(bc_menu_bar(on));
+}
+
+/// let the search field take pressed shortcuts instead of only typed ones
+///
+/// @param on record when set
+#[cfg(target_os = "macos")]
+pub(crate) fn recording(on: u32) {
+    native!(bc_recording(on));
+}
+
+/// whether macOS lets Bloodcast control other apps right now, without a restart after a change
+#[cfg(target_os = "macos")]
+pub(crate) fn access() -> bool {
+    native!(bc_access()) == 1
+}
+
+/// Other systems don't ask for it.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn access() -> bool {
+    true
+}
+
+/// ask for accessibility access and open its page in system settings
+#[cfg(target_os = "macos")]
+pub(crate) fn ask_access() {
+    native!(bc_ask_access());
 }
 
 pub(crate) fn window(action: u32) -> u32 {
@@ -490,7 +522,8 @@ pub(crate) fn copy(text: &[u8]) -> u32 {
     native!(bc_copy(text.as_ptr(), text.len()))
 }
 
-/// Kind 0 is text. Other kinds match [`copy_rich`].
+/// Kind 0 is text. Other kinds match [`copy_rich`]. Returns 1 when sent and 2 when macOS
+/// doesn't let Bloodcast paste.
 pub(crate) fn paste(kind: u32, data: &[u8]) -> u32 {
     native!(bc_paste(kind, data.as_ptr(), data.len()))
 }

@@ -112,6 +112,8 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
     if (event.type == NSEventTypeKeyDown) {
         trackRow(nil);
         if (extensionShortcut(event)) return;
+        NSString *pressed = app.recording ? pressedShortcut(event) : nil;
+        if (pressed) { [app.events addObject:@[@57, pressed]]; return; }
         NSEventModifierFlags held = shortcutModifiers(event);
         if (held & NSEventModifierFlagCommand) {
             if (event.keyCode == kVK_Return) { emit(formVisible() ? 4 : 29); return; }

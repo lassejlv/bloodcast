@@ -10,10 +10,21 @@ uint32_t bc_copy(const uint8_t *text, size_t len) {
 
 uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len);
 
+/**
+ * whether macOS lets bloodcast control other apps right now
+ *
+ * accessibility access includes posting keys, and unlike AXIsProcessTrusted this asks macOS on every call,
+ * so a change in system settings counts without a restart
+ *
+ * @returns 1 when allowed
+ */
+uint32_t bc_access(void) { return CGPreflightPostEventAccess(); }
+
 uint32_t bc_paste(uint32_t kind, const uint8_t *data, size_t len) {
     @autoreleasepool {
         NSRunningApplication *target = app.shown ? app.previous : NSWorkspace.sharedWorkspace.frontmostApplication;
-        if (!target || target.terminated || !target.active || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier || !CGPreflightPostEventAccess()) return 0;
+        if (!bc_access()) return 2;
+        if (!target || target.terminated || !target.active || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier) return 0;
         if (!(kind ? bc_copy_rich(kind, data, len) : bc_copy(data, len))) return 0;
         app.shown = NO;
         [app.window orderOut:nil];
@@ -25,6 +36,14 @@ uint32_t bc_paste(uint32_t kind, const uint8_t *data, size_t len) {
             CFRelease(e);
         }
         return 1;
+    }
+}
+
+void bc_ask_access(void) {
+    @autoreleasepool {
+        // the prompt lists Bloodcast in system settings, which may already be open
+        AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
+        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
     }
 }
 
@@ -41,7 +60,7 @@ static NSInteger seen = -1;
 uint32_t bc_expand(const uint8_t *data, size_t len) {
     @autoreleasepool {
         NSRunningApplication *target = NSWorkspace.sharedWorkspace.frontmostApplication;
-        if (!target || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier || !CGPreflightPostEventAccess()) return 0;
+        if (!target || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier || !bc_access()) return 0;
         NSPasteboard *pb = NSPasteboard.generalPasteboard;
         NSMutableArray *saved = [NSMutableArray new];
         for (NSPasteboardItem *item in pb.pasteboardItems) {
@@ -129,7 +148,7 @@ uint32_t bc_selection(uint8_t *out, size_t cap) {
         NSRunningApplication *target = app.shown ? app.previous : NSWorkspace.sharedWorkspace.frontmostApplication;
         if (!target || target.terminated || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier) return 0;
         NSString *text = focusedSelection(target.processIdentifier);
-        if (!text.length && CGPreflightPostEventAccess()) text = copiedSelection(target.processIdentifier);
+        if (!text.length && bc_access()) text = copiedSelection(target.processIdentifier);
         NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
         if (!data.length || data.length > cap) return 0;
         [data getBytes:out length:data.length];

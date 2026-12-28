@@ -1,4 +1,5 @@
 #import "Launcher.h"
+#import "ShortcutKey.h"
 #import <malloc/malloc.h>
 #import <CoreServices/CoreServices.h>
 #import <dlfcn.h>
@@ -512,6 +513,19 @@ static OSStatus hot(EventHandlerCallRef call, EventRef event, void *context) {
     return noErr;
 }
 
+// whether macOS has an enabled shortcut of its own on these keys.
+// ones with the fn key don't match, because arrow keys always report it
+static BOOL reserved(unsigned short code, uint32_t mask) {
+    CFArrayRef list = NULL;
+    if (CopySymbolicHotKeys(&list) != noErr) return NO;
+    for (NSDictionary *entry in CFBridgingRelease(list)) {
+        if ([entry[(__bridge NSString *)kHISymbolicHotKeyEnabled] boolValue] &&
+            [entry[(__bridge NSString *)kHISymbolicHotKeyCode] unsignedIntValue] == code &&
+            [entry[(__bridge NSString *)kHISymbolicHotKeyModifiers] unsignedIntValue] == mask) return YES;
+    }
+    return NO;
+}
+
 uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
     if (!keyHandler || slot == 0 || slot > 256) return 0;
     if (customKeys[slot]) {
@@ -529,10 +543,16 @@ uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
         case NSDownArrowFunctionKey: code = kVK_DownArrow; break;
         case NSUpArrowFunctionKey: code = kVK_UpArrow; break;
         default:
-            if (!((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9'))) return 0;
-            code = codes[key >= 'A' ? key - 'A' : key - '0' + 26];
+            if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) {
+                code = codes[key >= 'A' ? key - 'A' : key - '0' + 26];
+                break;
+            }
+            NSInteger typed = keyCodeTyping(currentLayout(), key);
+            if (typed < 0) return 0;
+            code = typed;
     }
-    return RegisterEventHotKey(code, mask, (EventHotKeyID){'BcKy', slot}, GetApplicationEventTarget(), 0, &customKeys[slot]) == noErr;
+    if (RegisterEventHotKey(code, mask, (EventHotKeyID){'BcKy', slot}, GetApplicationEventTarget(), 0, &customKeys[slot]) != noErr) return 0;
+    return reserved(code, mask) ? 2 : 1;
 }
 
 static FSEventStreamRef applicationChanges;
@@ -663,13 +683,11 @@ uint32_t bc_open(void) {
         [app setup];
         watchApplications();
         EventTypeSpec type = { kEventClassKeyboard, kEventHotKeyPressed };
-        uint32_t access = AXIsProcessTrusted() ? 0 : 64;
         app.updates = startUpdater();
-        if (app.updates) access |= 128;
-        if (InstallApplicationEventHandler(hot, 1, &type, NULL, &keyHandler) != noErr) return 5 | access;
-        uint32_t paste = CGPreflightPostEventAccess() ? 16 : 0;
-        // spotlight keeps ⌘ space until the settings ask for it
-        return 5 | registerLaunchKey(NO) | paste | access;
+        uint32_t updates = app.updates ? 128 : 0;
+        if (InstallApplicationEventHandler(hot, 1, &type, NULL, &keyHandler) != noErr) return 5 | updates;
+        // spotlight keeps ⌘ space until the settings ask for it. 16 offers pasting, and bc_paste says when macOS blocks it
+        return 5 | registerLaunchKey(NO) | 16 | updates;
     }
 }
 
@@ -711,6 +729,8 @@ void bc_show(uint32_t visible) {
         arrive(window.contentView, 0, -7, 0.19);
     }
 }
+
+void bc_recording(uint32_t on) { app.recording = on != 0; }
 
 void bc_tidy(void) {
     @autoreleasepool {
