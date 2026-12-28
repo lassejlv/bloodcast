@@ -1,0 +1,169 @@
+name: Checks
+
+# Runs on every pull request and on main. This is a public repository, so pull
+# requests only ever get a read-only token and no secrets.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# a new push to a pull request stops its older run, runs on main all finish
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Its own job instead of a path filter on the workflow, because a required
+  # check that never starts blocks the pull request.
+  changes:
+    name: Find changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.compare.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # a pull request is checked out merged, so its first parent is the base
+          fetch-depth: 2
+
+      - name: Look for more than docs
+        id: compare
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=HEAD^1
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            base=$BEFORE
+            git fetch --quiet --depth=1 origin "$BEFORE" || base=
+          fi
+          code=true
+          if [[ -n "$base" ]]; then
+            files=$(git diff --name-only --no-renames "$base" HEAD)
+            echo "$files"
+            grep -qvE '^docs/|\.md$' <<< "$files" || code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  platform:
+    name: ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-24.04
+            bun: bun-linux-x64
+            bun-sha256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+          - name: Windows
+            runner: windows-2025
+            bun: bun-windows-x64
+            bun-sha256: a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511
+          # the only Mac runner with Xcode 27, and its minutes cost money
+          - name: macOS
+            runner: blacksmith-6vcpu-macos-27
+            bun: bun-darwin-aarch64
+            bun-sha256: f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential pkg-config libgtk-3-dev libx11-dev libglib2.0-bin
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default 1.99.0
+
+      - name: Install Bun
+        env:
+          BUN: ${{ matrix.bun }}
+          BUN_SHA256: ${{ matrix.bun-sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/$BUN.zip"
+          echo "$BUN_SHA256  bun.zip" | shasum -a 256 -c -
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/$BUN" >> "$GITHUB_PATH"
+
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --locked
+
+      - name: Native Mac tests
+        if: runner.os == 'macOS'
+        run: |
+          for test in tests/macos/*.m; do
+            clang -fobjc-arc -framework Cocoa -framework Carbon "$test" -o "$RUNNER_TEMP/native-test"
+            echo "$test"
+            "$RUNNER_TEMP/native-test"
+          done
+          swiftc -target arm64-apple-macos26.0 -parse-as-library -typecheck native/macos/Assistant.swift
+
+      - name: Release build
+        run: cargo build --release --locked
+
+      # the parts that run without a display, and the Mac's bash 3.2 only stops on a failed test, not on [[ ]]
+      - name: Start the release build
+        run: |
+          home=$(mktemp -d)
+          [[ "$RUNNER_OS" != Windows ]] || home=$(cygpath -m "$home")
+          mkdir "$home/work"
+          touch "$home/work/quarterly-report.txt"
+          export HOME=$home
+
+          status=0
+          usage=$(target/release/bloodcast --unknown 2>&1) || status=$?
+          echo "--unknown: $status $usage"
+          test "$status $usage" = "2 Usage: bloodcast"
+
+          found=$(printf '{"dir":"%s/work","query":"report","filter":0}' "$home" | target/release/bloodcast --search-worker)
+          echo "--search-worker: $found"
+          grep -q quarterly-report.txt <<< "$found"
+
+      - name: Bridge tests
+        run: |
+          bun install --cwd bridge --frozen-lockfile --ignore-scripts
+          cd bridge
+          bun test
+
+  # The one check to require. Skipped jobs count as passed on GitHub, so this
+  # only accepts a skip when there was nothing but docs to check.
+  passed:
+    name: Checks passed
+    needs: [changes, platform]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          PLATFORM: ${{ needs.platform.result }}
+        run: |
+          echo "changes: $CHANGES, code: $CODE, platforms: $PLATFORM"
+          [[ "$CHANGES" == success ]]
+          [[ "$PLATFORM" == success || ( "$CODE" == false && "$PLATFORM" == skipped ) ]]
