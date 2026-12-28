@@ -11,8 +11,8 @@ use crate::app::toasts::{Tone, plugin_toast, toast};
 use crate::extensions::background::background_reply;
 use crate::extensions::manage::adopt;
 use crate::extensions::store::{market_response, refresh_store};
-use crate::features::assistant::finish_ask;
-use crate::features::history::{finish_ocr, vault_response};
+use crate::features::ai::assistant::finish_ask;
+use crate::features::saved::history::{finish_ocr, vault_response};
 use crate::search::catalog::{Argument, Kind, Row};
 
 #[derive(Debug, Clone, Default, Deserialize)]

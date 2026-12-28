@@ -1,6 +1,6 @@
 //! Physical units, currencies and the quantities built from them.
 
-use crate::features::conversions::Rates;
+use crate::features::answers::conversions::Rates;
 
 /// Each dimension owns six bits of `dims`, holding its signed exponent.
 pub(crate) const LENGTH: i64 = 1;

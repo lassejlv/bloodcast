@@ -7,8 +7,8 @@ use crate::app::preferences::update_preference;
 use crate::app::state::{Page, State};
 use crate::extensions::discovery::discover;
 use crate::extensions::protocol::receive;
-use crate::features::history::{load_vault, media_received, save_vault};
-use crate::features::windows::window_rows;
+use crate::features::desktop::windows::window_rows;
+use crate::features::saved::history::{load_vault, media_received, save_vault};
 use crate::search::catalog::Row;
 use crate::search::ranking::rank;
 

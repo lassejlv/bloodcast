@@ -12,7 +12,7 @@ test("getApplications skips application folders that don't exist", {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "bloodcast-home-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   // the home folder is read once at startup, so ask a fresh process without ~/Applications
-  const script = `require(${JSON.stringify(path.join(__dirname, "../native.cjs"))}).getApplications()
+  const script = `require(${JSON.stringify(path.join(__dirname, "../src/native.cjs"))}).getApplications()
     .then((apps) => process.stdout.write(JSON.stringify(apps.map((app) => app.bundleId))))`;
 
   // #when

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { ask } = require("../assistant.cjs");
+const { ask } = require("../src/assistant.cjs");
 
 test("local queries stay on loopback, without credentials or cloud fallback", async () => {
   let calls = 0;

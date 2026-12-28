@@ -6,8 +6,8 @@ use crate::app::native::{self, draws_pages, flag, path_in};
 use crate::app::state::{Page, State};
 use crate::extensions::manage::extension_title;
 use crate::extensions::store::show_live;
-use crate::features::emoji::emoji_grid;
-use crate::features::history::preview_media;
+use crate::features::emoji::picker::emoji_grid;
+use crate::features::saved::history::preview_media;
 use crate::search::catalog::{Kind, Row};
 
 /// How many emoji rows are listed where the platform has no emoji grid.

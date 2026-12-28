@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { marketplace, listing } = require("../marketplace.cjs");
+const { marketplace, listing } = require("../src/marketplace.cjs");
 
 const entry = {
   name: "test-extension", title: "Test Extension", author: { name: "Some Author", handle: "example" },

@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::app::jobs::Job;
 use crate::app::native::{on_windows, path_in};
 use crate::app::state::State;
-use crate::features::cli_models::{Env, cli_effort, cli_model, effort_index, system_env};
+use crate::features::ai::cli_models::{Env, cli_effort, cli_model, effort_index, system_env};
 
 const CODEX_OPTIONS: [&str; 18] = [
     "exec",

@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
-const { store } = require("../store.cjs");
+const { store } = require("../src/store.cjs");
 
 test("installed calculators, converters and reference commands run offline", {
   timeout: 60000, skip: bridge.clipboard.skip,

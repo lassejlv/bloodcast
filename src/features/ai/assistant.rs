@@ -9,14 +9,14 @@ use crate::app::navigation::{navigate, refresh};
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, toast};
 use crate::extensions::protocol::encode;
-use crate::features::chat::{
+use crate::features::ai::chat::{
     Turn, chat_note, chat_prompt, chat_turns, clear_chat, excerpt, find_ai_command, history_budget,
     prompt_limit, transcript,
 };
-use crate::features::cli_assistant::{cli_job, cli_path};
-use crate::features::cli_models::system_env;
-use crate::features::notes::edit_note;
-use crate::features::shortcuts::selected_text;
+use crate::features::ai::cli_assistant::{cli_job, cli_path};
+use crate::features::ai::cli_models::system_env;
+use crate::features::saved::notes::edit_note;
+use crate::features::saved::shortcuts::selected_text;
 use crate::search::catalog::{Row, Settings};
 
 const PASTE_CAPABILITY: u32 = 16;

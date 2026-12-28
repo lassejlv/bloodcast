@@ -7,7 +7,7 @@ const { createInterface } = require("node:readline");
 const test = require("node:test");
 const bridge = require("./bridge.cjs");
 const { crc32, deflateRawSync } = require("node:zlib");
-const releases = require("../releases.cjs");
+const releases = require("../src/releases.cjs");
 
 function zip(entries) {
   const files = [];

@@ -54,7 +54,7 @@ build-release:
 # build dist/Bloodcast.app
 [macos]
 app:
-    ./mac-app
+    ./scripts/macos/app.sh
 
 # build and open the app
 [macos]

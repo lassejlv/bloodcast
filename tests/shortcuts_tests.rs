@@ -9,7 +9,7 @@ use crate::app::navigation::{back, navigate, refresh};
 use crate::app::preferences::update_preference;
 use crate::app::state::{Page, State};
 use crate::app::view::meta;
-use crate::features::shortcuts::{
+use crate::features::saved::shortcuts::{
     Library, Shortcut, Substitutions, delete_shortcut, expand_shortcut, find_snippet,
     read_shortcuts, save_shortcut, shortcut_action, shortcut_problem, snippet_keys, takes_input,
     valid_quicklink,

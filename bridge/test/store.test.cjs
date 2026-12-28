@@ -6,7 +6,7 @@ const path = require("node:path");
 const os = require("node:os");
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
-const { store } = require("../store.cjs");
+const { store } = require("../src/store.cjs");
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "bloodcast-store-"));
@@ -95,8 +95,8 @@ test("unreviewed payloads fail closed and copied receipts do not transfer owners
   const { root, dir, request } = fixture(t);
   const files = path.join(dir, "bundle");
   fs.cpSync(path.resolve(__dirname, "../store"), path.join(files, "store"), { recursive: true });
-  for (const file of ["store.cjs", "folders.cjs"]) fs.copyFileSync(path.resolve(__dirname, "..", file), path.join(files, file));
-  const isolated = require(path.join(files, "store.cjs"));
+  for (const file of ["store.cjs", "folders.cjs"]) fs.cpSync(path.resolve(__dirname, "../src", file), path.join(files, "src", file));
+  const isolated = require(path.join(files, "src/store.cjs"));
   const source = path.join(files, "store/base64/src/encode.tsx");
   fs.appendFileSync(source, "\n");
   assert.ok(isolated.store(root, { op: "install", id: "base64" }).error);

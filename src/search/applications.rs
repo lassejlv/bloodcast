@@ -4,9 +4,9 @@ use std::{env, fs};
 use serde::{Deserialize, Serialize};
 
 use crate::app::native::{self, path_in};
-use crate::features::chat::ai_command_rows;
-use crate::features::system::system_rows;
-use crate::features::windows::window_rows;
+use crate::features::ai::chat::ai_command_rows;
+use crate::features::desktop::system::system_rows;
+use crate::features::desktop::windows::window_rows;
 use crate::search::catalog::{Kind, Row, builtins};
 use crate::search::folders::list_folder;
 use crate::search::ranking::position;

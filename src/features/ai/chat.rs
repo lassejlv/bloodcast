@@ -2,7 +2,7 @@
 
 use crate::app::jobs::now_ns;
 use crate::app::state::State;
-use crate::features::assistant::provider_name;
+use crate::features::ai::assistant::provider_name;
 use crate::search::catalog::Row;
 
 /// One exchange in an Ask AI conversation. `title` is what the user sees and `question` is what

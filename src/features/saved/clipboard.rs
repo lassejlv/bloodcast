@@ -5,8 +5,8 @@ use crate::app::navigation::refresh;
 use crate::app::state::{Page, State};
 use crate::app::text::{compact, text_info};
 use crate::app::toasts::{Tone, toast};
-use crate::features::history::{media_action, media_row, prune_media, toggle_vault};
-use crate::features::notes::edit_note;
+use crate::features::saved::history::{media_action, media_row, prune_media, toggle_vault};
+use crate::features::saved::notes::edit_note;
 use crate::search::catalog::{Kind, Row};
 use crate::search::ranking::{rank_previews, remember};
 

@@ -3,7 +3,7 @@ use crate::app::bindings::Binding;
 use crate::app::jobs::{Job, finish_job, request_job};
 use crate::app::navigation::{navigate, refresh};
 use crate::app::state::{Page, State};
-use crate::features::system::forget_app;
+use crate::features::desktop::system::forget_app;
 use crate::files_tests::TempFolder;
 use crate::search::applications::{InstalledApp, append_apps, scan};
 use crate::search::catalog::{Kind, Row};

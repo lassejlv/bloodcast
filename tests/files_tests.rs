@@ -6,7 +6,7 @@ use crate::app::actions::actions;
 use crate::app::navigation::{back, navigate, refresh};
 use crate::app::state::{Page, State};
 use crate::app::view::loading_results;
-use crate::features::switcher::target_rows;
+use crate::features::desktop::switcher::target_rows;
 use crate::search::catalog::{Kind, Row};
 use crate::search::files::{
     FileHit, FolderVisit, Matches, SearchRequest, finish_search, schedule_search, walk_files,
