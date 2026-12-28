@@ -121,7 +121,7 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
             NSString *key = shortcutKey(event);
             if ([key isEqual:@"k"]) { emit(6); return; }
             if ([key isEqual:@","]) { emit(8); return; }
-            if ([key isEqual:@"q"]) { emit(11); return; }
+            if ([key isEqual:@"q"]) return;
             if ([key isEqual:@"w"]) { emit(31); return; }
             if ([key isEqual:@"n"]) { emit(26); return; }
             if ([key isEqual:@"."]) { emit(27); return; }
@@ -184,7 +184,7 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
             [self performClose:nil];
             return;
         }
-        if ([key isEqual:@"q"]) { emit(11); return; }
+        if ([key isEqual:@"q"]) return;
         if ([self.firstResponder isKindOfClass:NSTextView.class]) {
             NSTextView *view = (NSTextView *)self.firstResponder;
             if ([key isEqual:@"a"]) { [view selectAll:nil]; return; }

@@ -118,6 +118,7 @@ static BOOL matches(NSMenuItem *item, NSArray<NSString *> *words) {
             return YES;
         }
         NSString *key = shortcutKey(event);
+        if (held == NSEventModifierFlagCommand && [key isEqual:@"q"]) return YES;
         if (_searchable && held == NSEventModifierFlagCommand && [key isEqual:@"v"]) {
             NSString *pasted = [[NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject;
             if (pasted.length) [self type:[_query stringByAppendingString:pasted]];
