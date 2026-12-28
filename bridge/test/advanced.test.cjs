@@ -132,8 +132,8 @@ test("password fields never show values and reach the extension on submit", { ti
 });
 
 test("password preferences go to the keyring, survive a blank form and can be removed", () => {
-  const { preferenceData } = require("../state.cjs");
-  const { secretStore } = require("../tokens.cjs");
+  const { preferenceData } = require("../src/state.cjs");
+  const { secretStore } = require("../src/tokens.cjs");
   const state = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-secret-"));
   const keyring = new Map();
   const connect = (account) => ({

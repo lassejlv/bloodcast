@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const bridge = require("./bridge.cjs");
-const { createMarkup } = require("../markup.cjs");
+const { createMarkup } = require("../src/markup.cjs");
 
 const plain = (value) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 

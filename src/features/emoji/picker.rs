@@ -8,7 +8,7 @@ use crate::app::native::{self, path_in};
 use crate::app::navigation::{navigate, refresh};
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, toast};
-use crate::features::emoji_search::{load_emoji, search_emoji};
+use crate::features::emoji::search::{load_emoji, search_emoji};
 use crate::search::catalog::{Kind, Row};
 use crate::search::ranking::lower;
 

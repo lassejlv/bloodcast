@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::app::bindings::Binding;
-use crate::features::emoji::EmojiUse;
-use crate::features::questions::Card;
+use crate::features::answers::questions::Card;
+use crate::features::emoji::picker::EmojiUse;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Kind {

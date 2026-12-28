@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const { execFile, spawnSync } = require("node:child_process");
 const test = require("node:test");
-const { ocr } = require("../ocr.cjs");
+const { ocr } = require("../src/ocr.cjs");
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAPAAAAA8AQAAAABwBArwAAABL0lEQVR42u2UQU7DMBREn9uKZlEpuUF6kApypJ6AesG9SAsSLHuEhBM4CAlXSjMsgrANUnZISDQrJ8/znZlv24ipZ8YF/yY2YdhWdBkAUg055J7cQimhgaWskaSg9ngATjDQg2xS3O1C8fKWpavH4vI75dJeT3KS/Fb9rtG9v5EU8IPe5STJ6Swn9WWy9iNZsJPZcdm/EWoff/YwrBN8ncjsOD1gVRF14CtgMb52ptwfEvmpUKIuYnkL87T4imPABzhHHcvVzGsf/9nYscj3JljTAlZNiuc2jDN+tiQ4Hwow7htehwTXk5n7ahI7O4nb6YYeAKW45iVKBUuR4CN1nEo9pOpX3X3ZzuD5LdoOnSk0yz47OaMz9lRUibqiSLaLSc/YhibG2ysAc7lT/xX+AL49jEfEaqyrAAAAAElFTkSuQmCC";
 

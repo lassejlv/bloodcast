@@ -9,7 +9,7 @@ If you have [just](https://just.systems), run `just` to see shortcuts for everyt
 Bloodcast requires an Apple silicon Mac running macOS 26 or newer. To build it, install the Xcode 27 command line tools or newer.
 
 ```sh
-./mac-app
+./scripts/macos/app.sh
 open dist/Bloodcast.app
 ```
 
@@ -111,16 +111,16 @@ Keep a backup of the Sparkle key. Without it, installed copies can't update.
 
 ## Finding your way around
 
-Start at [src/main.rs](../src/main.rs).
+Start at [src/main.rs](../src/main.rs). [AGENTS.md](../AGENTS.md) has a longer map and says where new code goes.
 
 | Folder | What's in it |
 | --- | --- |
 | [src/app](../src/app) | State, events, navigation and what gets drawn |
 | [src/search](../src/search) | Ranking, apps and files |
-| [src/features](../src/features) | Clipboard, notes, snippets, math, AI and windows |
+| [src/features](../src/features) | Answers, AI, emoji, windows and system commands, and what people save: clipboard, notes and snippets |
 | [src/extensions](../src/extensions) | Extensions and the Store |
 | [native](../native) | AppKit, GTK and Win32 |
 | [bridge](../bridge) | Runs extensions on Bun, with its own tests |
-| [scripts/macos](../scripts/macos) | Signing, notarizing and packaging |
+| [scripts/macos](../scripts/macos) | Building, signing and notarizing the Mac app |
 
 The Rust code keeps all the state. The native code draws it and sends input back. The bridge only starts when something needs it, like an extension, the Store, Ollama, cloud AI or encrypted history, and stops after 20 idle seconds.

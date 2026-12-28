@@ -12,7 +12,7 @@ use crate::app::navigation::refresh;
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, settle, toast};
 use crate::extensions::protocol::Reply;
-use crate::features::clipboard::{HISTORY_LIMIT, MEDIA_PREFIX, clip_received};
+use crate::features::saved::clipboard::{HISTORY_LIMIT, MEDIA_PREFIX, clip_received};
 use crate::search::catalog::{Kind, Row};
 
 /// The native clipboard kind of a PNG image.

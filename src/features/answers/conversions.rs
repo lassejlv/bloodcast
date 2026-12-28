@@ -11,7 +11,7 @@ use crate::{
         state::{Page, State},
         toasts::{Tone, toast},
     },
-    features::{
+    features::answers::{
         calculator::{fixed, solve, trimmed},
         dates::parse_date,
         questions::after,

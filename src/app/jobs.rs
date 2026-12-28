@@ -14,10 +14,10 @@ use crate::app::r#loop::host_error;
 use crate::app::native::{on_windows, path_in};
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, settle, toast};
-use crate::features::assistant::{finish_ask, provider_name};
-use crate::features::conversions::finish_rates;
-use crate::features::history::finish_ocr;
+use crate::features::ai::assistant::{finish_ask, provider_name};
+use crate::features::answers::conversions::finish_rates;
 use crate::features::intents::finish_reader;
+use crate::features::saved::history::finish_ocr;
 use crate::search::applications::InstalledApp;
 use crate::search::index::update_apps;
 

@@ -14,9 +14,9 @@ use crate::app::navigation::{navigate, refresh};
 use crate::app::preferences::show_panel;
 use crate::app::state::{Page, State, Window};
 use crate::app::toasts::{Tone, toast};
-use crate::features::assistant::{default_provider, send_question};
-use crate::features::chat::{clear_chat, excerpt};
-use crate::features::notes::{exists, wall_ns};
+use crate::features::ai::assistant::{default_provider, send_question};
+use crate::features::ai::chat::{clear_chat, excerpt};
+use crate::features::saved::notes::{exists, wall_ns};
 use crate::search::catalog::{Kind, Row};
 use crate::search::ranking::{lower, rank};
 

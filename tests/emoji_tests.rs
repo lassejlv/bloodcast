@@ -1,8 +1,8 @@
 use crate::app::actions::actions;
 use crate::app::navigation::{navigate, refresh};
 use crate::app::state::{Page, State};
-use crate::features::emoji::{emoji_step, emoji_used};
-use crate::features::emoji_search::{Related, load_emoji};
+use crate::features::emoji::picker::{emoji_step, emoji_used};
+use crate::features::emoji::search::{Related, load_emoji};
 
 const PICKER: &str = "
 😀\tgrinning face\tSmileys & People\t\t10\tcheerful happy smile

@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 use crate::app::bindings::Binding;
 use crate::app::navigation::refresh;
 use crate::app::state::{Page, State};
-use crate::features::questions::Moment;
-use crate::features::system::system_rows;
-use crate::features::windows::window_rows;
+use crate::features::answers::questions::Moment;
+use crate::features::desktop::system::system_rows;
+use crate::features::desktop::windows::window_rows;
 use crate::search::catalog::{Kind, Row, builtins};
 
 const WARM_UP: Duration = Duration::from_millis(200);

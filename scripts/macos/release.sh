@@ -33,7 +33,7 @@ if [[ -z "${BLOODCAST_VERSION:-}" ]]; then
 fi
 version=$BLOODCAST_VERSION
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a version like 0.1.0, not $version." >&2; exit 1; }
-# mac-app stamps Info.plist from this
+# app.sh stamps Info.plist from this
 export BLOODCAST_VERSION
 
 fetch() {
@@ -44,7 +44,7 @@ fetch() {
 }
 fetch sparkle "https://github.com/sparkle-project/Sparkle/releases/download/$sparkle/Sparkle-$sparkle.tar.xz" "$sparkle_sha"
 
-./mac-app
+./scripts/macos/app.sh
 # Only extensions need the compiled bridge and it is most of the size, so the
 # app downloads it the first time something does. See bridge/runtime.sh.
 mkdir "$work/bridge" "$work/extensions" "$work/storage"

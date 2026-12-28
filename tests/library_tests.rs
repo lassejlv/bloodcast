@@ -9,8 +9,8 @@ use crate::app::navigation::{back, navigate, refresh};
 use crate::app::preferences::update_preference;
 use crate::app::state::{Page, State};
 use crate::extensions::protocol::receive;
-use crate::features::clipboard::{clip_received, clip_type};
-use crate::features::notes::{note_path, read_notes, save_note};
+use crate::features::saved::clipboard::{clip_received, clip_type};
+use crate::features::saved::notes::{note_path, read_notes, save_note};
 use crate::search::catalog::{Kind, Row, Settings};
 
 /// A folder of its own for each test, removed afterwards.

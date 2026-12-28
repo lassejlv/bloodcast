@@ -8,10 +8,10 @@ use crate::app::toasts::{Tone, toast};
 use crate::app::view::render;
 use crate::extensions::host::{bridge_command, fetch_runtime};
 use crate::extensions::store::open_store;
-use crate::features::assistant::{default_provider, providers};
-use crate::features::cli_assistant::cli_path;
-use crate::features::cli_models::{codex_models, effort_index, model_menu};
-use crate::features::history::{clear_vault, toggle_vault};
+use crate::features::ai::assistant::{default_provider, providers};
+use crate::features::ai::cli_assistant::cli_path;
+use crate::features::ai::cli_models::{codex_models, effort_index, model_menu};
+use crate::features::saved::history::{clear_vault, toggle_vault};
 
 /// Packs the AI settings for the native window. Bits 9–11 hold the provider menu index, bits
 /// 12–13 report CLI discovery and bits 14–16 and 17–19 hold the Codex and Claude Code effort

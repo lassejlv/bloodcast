@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::app::native;
 use crate::app::state::State;
-use crate::features::emoji::parse_emoji;
+use crate::features::emoji::picker::parse_emoji;
 use crate::search::ranking::lower;
 
 const FILLERS: &str = " a an the i im am is are was be it its this that of for to in on at with and or my me you your we so very really just some when feel feeling want say about emoji emojis symbol symbols icon sign today now too much ";

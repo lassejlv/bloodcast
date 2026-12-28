@@ -1,8 +1,8 @@
 const assert = require("node:assert/strict");
 const { createHash } = require("node:crypto");
 const test = require("node:test");
-const createOAuth = require("../oauth.cjs");
-const { splitEntry } = require("../tokens.cjs");
+const createOAuth = require("../src/oauth.cjs");
+const { splitEntry } = require("../src/tokens.cjs");
 
 const options = { endpoint: "https://provider.invalid/authorize", clientId: "desktop", scope: "read" };
 
@@ -130,7 +130,7 @@ test("saved sign-ins survive a new run, stay per extension and are erased on log
     setPassword: (value) => keyring.set(account, value),
     deleteCredential: () => keyring.delete(account),
   });
-  const { tokenStore } = require("../tokens.cjs");
+  const { tokenStore } = require("../src/tokens.cjs");
   tokenStore("linear", connect).set("linear", { accessToken: "kept" });
   assert.equal(tokenStore("linear", connect).get("linear").accessToken, "kept");
   assert.equal(tokenStore("github", connect).get("linear"), undefined);

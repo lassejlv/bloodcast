@@ -2,7 +2,7 @@ use std::{fs, path::PathBuf, process};
 
 use crate::{
     app::{jobs::write_atomic, state::State},
-    features::conversions::{Rates, convert, finish_rates, load_rates, read_feed},
+    features::answers::conversions::{Rates, convert, finish_rates, load_rates, read_feed},
     search::catalog::Kind,
 };
 

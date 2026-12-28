@@ -9,9 +9,9 @@ use crate::app::state::{Page, State};
 use crate::app::toasts::plugin_toast;
 use crate::extensions::commands::open_page;
 use crate::extensions::protocol::{Reply, encode};
-use crate::features::assistant::{default_provider, provider_name};
-use crate::features::cli_assistant::{cli_job, cli_path};
-use crate::features::cli_models::system_env;
+use crate::features::ai::assistant::{default_provider, provider_name};
+use crate::features::ai::cli_assistant::{cli_job, cli_path};
+use crate::features::ai::cli_models::system_env;
 use crate::search::catalog::{Kind, Row};
 
 const SECOND_NS: u64 = 1_000_000_000;

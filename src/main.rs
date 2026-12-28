@@ -30,25 +30,35 @@ mod extensions {
 }
 
 mod features {
-    pub(crate) mod assistant;
-    pub(crate) mod calculator;
-    pub(crate) mod chat;
-    pub(crate) mod cli_assistant;
-    pub(crate) mod cli_models;
-    pub(crate) mod clipboard;
-    pub(crate) mod conversions;
-    pub(crate) mod dates;
-    pub(crate) mod emoji;
-    pub(crate) mod emoji_search;
-    pub(crate) mod history;
+    pub(crate) mod ai {
+        pub(crate) mod assistant;
+        pub(crate) mod chat;
+        pub(crate) mod cli_assistant;
+        pub(crate) mod cli_models;
+    }
+    pub(crate) mod answers {
+        pub(crate) mod calculator;
+        pub(crate) mod conversions;
+        pub(crate) mod dates;
+        pub(crate) mod questions;
+        pub(crate) mod units;
+    }
+    pub(crate) mod desktop {
+        pub(crate) mod switcher;
+        pub(crate) mod system;
+        pub(crate) mod windows;
+    }
+    pub(crate) mod emoji {
+        pub(crate) mod picker;
+        pub(crate) mod search;
+    }
     pub(crate) mod intents;
-    pub(crate) mod notes;
-    pub(crate) mod questions;
-    pub(crate) mod shortcuts;
-    pub(crate) mod switcher;
-    pub(crate) mod system;
-    pub(crate) mod units;
-    pub(crate) mod windows;
+    pub(crate) mod saved {
+        pub(crate) mod clipboard;
+        pub(crate) mod history;
+        pub(crate) mod notes;
+        pub(crate) mod shortcuts;
+    }
 }
 
 mod search {
@@ -133,8 +143,8 @@ use crate::app::preferences::{place_menu_bar, register_launch_key};
 use crate::app::state::State;
 use crate::app::toasts::{Tone, toast};
 use crate::extensions::discovery::discover;
-use crate::features::conversions::load_rates;
-use crate::features::shortcuts::read_shortcuts;
+use crate::features::answers::conversions::load_rates;
+use crate::features::saved::shortcuts::read_shortcuts;
 use crate::search::applications::{applications, installed_apps};
 use crate::search::catalog::Settings;
 use crate::search::files::file_worker;

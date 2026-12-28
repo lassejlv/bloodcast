@@ -7,15 +7,15 @@ use crate::app::navigation::{back, navigate, refresh};
 use crate::app::preferences::{ai_settings_flags, select_provider};
 use crate::app::state::{Page, State};
 use crate::extensions::protocol::receive;
-use crate::features::assistant::{
+use crate::features::ai::assistant::{
     ask_action, default_provider, finish_ask, provider_name, providers, send_question,
 };
-use crate::features::chat::{
+use crate::features::ai::chat::{
     Turn, ai_command_rows, ai_commands, chat_lifetime, chat_prompt, excerpt, expire_chat_at,
     find_ai_command,
 };
-use crate::features::cli_assistant::{cli_job, cli_path};
-use crate::features::cli_models::{
+use crate::features::ai::cli_assistant::{cli_job, cli_path};
+use crate::features::ai::cli_models::{
     cli_model, codex_models_with, model_menu, select_effort, select_model,
 };
 use crate::features::intents::fallback_rows;
