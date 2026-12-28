@@ -33,7 +33,7 @@ typedef struct {
     HFONT body, caption;
 } Look;
 
-// windows.c
+// windows.c, clipboard.c and dialogs.c
 Look panel_look(void);
 void panel_emit(uint32_t code);
 void panel_emit_text(uint32_t code, const wchar_t *text);
