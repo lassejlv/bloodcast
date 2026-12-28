@@ -1,4 +1,4 @@
-use crate::app::commands::open_path;
+use crate::app::commands::{open_path, paste};
 use crate::app::filters::filter_label;
 use crate::app::native;
 use crate::app::navigation::refresh;
@@ -151,10 +151,10 @@ pub(crate) fn clip_action(s: &mut State, row: &Row, label: &str) {
             return;
         }
         "Paste to Active App" => {
-            if native::paste(0, row.id.as_bytes()) == 1 {
-                s.hide = true;
-            } else {
-                toast(s, Tone::Failure, "Couldn’t paste. Use Copy to Clipboard.");
+            match paste(s, 0, row.id.as_bytes()) {
+                1 => s.hide = true,
+                2 => {}
+                _ => toast(s, Tone::Failure, "Couldn’t paste. Use Copy to Clipboard."),
             }
             return;
         }

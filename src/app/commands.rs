@@ -99,6 +99,35 @@ fn opened(command: &mut Command) -> bool {
     }
 }
 
+/// Pastes into the app Bloodcast opened over. When macOS doesn't allow that, copies instead, says
+/// so and offers the settings page, and returns 2.
+pub(crate) fn paste(s: &mut State, kind: u32, data: &[u8]) -> u32 {
+    let result = native::paste(kind, data);
+    if result != 2 {
+        return result;
+    }
+    let copied = if kind == 0 {
+        native::copy(data)
+    } else {
+        native::copy_rich(kind, data)
+    };
+    if copied != 1 {
+        return 0;
+    }
+    let allowed = native::confirm(
+        b"Allow Bloodcast to paste?",
+        "Bloodcast needs Accessibility access to paste into other apps. This was copied instead, so you can paste it with ⌘V.\n\nIf Bloodcast is already on in System Settings, turn it off and on again, or remove it with − and add it back.".as_bytes(),
+        b"Open Settings",
+        0,
+    );
+    if allowed == 1 {
+        #[cfg(target_os = "macos")]
+        native::ask_access();
+        s.hide = true;
+    }
+    2
+}
+
 /// Runs the action at `index` in the selected row's action list.
 pub(crate) fn launch(s: &mut State, index: u64) {
     let Some(row) = s.rows.get(s.selected as usize).cloned() else {

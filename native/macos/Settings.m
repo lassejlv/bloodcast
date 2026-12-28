@@ -278,11 +278,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     [self redrawLater];
 }
 
-- (void)askAccess:(id)sender {
-    // the prompt lists Bloodcast in system settings, which may already be open
-    AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
-    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
-}
+- (void)askAccess:(id)sender { bc_ask_access(); }
 
 - (void)changeUpdates:(NSSwitch *)sender {
     setUpdateHabit((uint32_t)sender.tag, sender.state == NSControlStateValueOn);

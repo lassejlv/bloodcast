@@ -42,6 +42,12 @@ On Windows, the same action opens the app's own uninstaller, or removes a Store 
 
 Select an app or command, press `⌘K` and choose **Set Alias** or **Set Hotkey**. Type something like `gh` or `Ctrl+Alt+G` and press Return. Submit an empty value to remove it. **Manage Hotkeys and Aliases** shows them all.
 
+On a Mac you can also press a shortcut that has Ctrl or Option in it, and use punctuation such as `Ctrl+.`. Use the character the key types without Shift on your keyboard.
+
+## Pasting on a Mac
+
+Pasting emoji, snippets and clipboard entries into other apps needs Accessibility access. Without it, Bloodcast copies instead and offers to open the right settings page. If Bloodcast is already on there but still can't paste, the permission may belong to an older build: turn it off and on again, or remove it with − and add it back.
+
 Bloodcast counts launches locally to rank results. It doesn't save your searches.
 
 ## Files

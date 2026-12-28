@@ -13,6 +13,9 @@ const ALT: u32 = 2;
 const SHIFT: u32 = 4;
 const SUPER: u32 = 8;
 
+/// What [`native::bind`] returns when macOS has a shortcut of its own on the same keys.
+const RESERVED: u32 = 2;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Binding {
     pub(crate) id: String,
@@ -61,18 +64,21 @@ pub(crate) fn record_launch(s: &mut State, row: &Row) {
 /// Parses a shortcut into its modifier bits, key code and normalized title.
 pub(crate) fn chord(text: &str) -> Option<(u32, u32, String)> {
     let text = lower(&text.replace(' ', ""));
-    let (modifiers, key) = text.rsplit_once('+')?;
+    let (modifiers, key) = match text.strip_suffix("++") {
+        Some(modifiers) => (modifiers, "+"),
+        None => text.rsplit_once('+')?,
+    };
     let key = key.to_uppercase();
-    let code = match key.as_bytes() {
-        [byte] if byte.is_ascii_uppercase() || byte.is_ascii_digit() => u32::from(*byte),
-        [_] => return None,
-        _ if cfg!(target_os = "macos") => match key.as_str() {
-            "LEFT" | "←" => 0xF702,
-            "RIGHT" | "→" => 0xF703,
-            "DOWN" | "↓" => 0xF701,
-            "UP" | "↑" => 0xF700,
-            _ => return None,
-        },
+    let mut characters = key.chars();
+    let code = match (key.as_str(), characters.next(), characters.next()) {
+        (_, Some(c), None) if c.is_ascii_uppercase() || c.is_ascii_digit() => u32::from(c),
+        _ if !cfg!(target_os = "macos") => return None,
+        ("LEFT" | "←", ..) => 0xF702,
+        ("RIGHT" | "→", ..) => 0xF703,
+        ("DOWN" | "↓", ..) => 0xF701,
+        ("UP" | "↑", ..) => 0xF700,
+        // The native side finds the key that types this character on the current layout.
+        (_, Some(c), None) if !c.is_control() && !c.is_whitespace() => u32::from(c),
         _ => return None,
     };
     let mut mods = 0;
@@ -178,7 +184,18 @@ pub(crate) fn configure_key(s: &mut State) {
             return;
         }
         let slot = free_slot(&s.settings.bindings);
-        if slot == 0 || native::bind(slot, mods, code) == 0 {
+        let bound = if slot == 0 {
+            0
+        } else {
+            native::bind(slot, mods, code)
+        };
+        if bound == RESERVED {
+            native::bind(slot, 0, 0);
+            let text = format!("macOS already uses {name}. Change it in Keyboard settings first.");
+            toast(s, Tone::Failure, &text);
+            return;
+        }
+        if bound == 0 {
             toast(
                 s,
                 Tone::Failure,

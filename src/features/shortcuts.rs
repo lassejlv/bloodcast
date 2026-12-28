@@ -8,7 +8,7 @@ use chrono::Local;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 
-use crate::app::commands::open_path;
+use crate::app::commands::{open_path, paste};
 use crate::app::native::{self, flag, path_in};
 use crate::app::navigation::{navigate, refresh};
 use crate::app::preferences::show_panel;
@@ -856,13 +856,14 @@ pub(crate) fn run_shortcut(s: &mut State, library: Library, item: &Shortcut, lab
             }
             s.hide = true;
         }
-        "Paste to Active App" => {
-            if native::paste(0, text.as_bytes()) != 1 {
+        "Paste to Active App" => match paste(s, 0, text.as_bytes()) {
+            1 => s.hide = true,
+            2 => return,
+            _ => {
                 toast(s, Tone::Failure, "Couldn’t paste. Use Copy to Clipboard.");
                 return;
             }
-            s.hide = true;
-        }
+        },
         _ => {
             if native::copy(text.as_bytes()) != 1 {
                 toast(s, Tone::Failure, "Couldn’t copy text");

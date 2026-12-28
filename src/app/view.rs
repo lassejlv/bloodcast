@@ -90,6 +90,8 @@ pub(crate) fn render(s: &State) {
         _ => false,
     };
     native::masked(flag(masked));
+    #[cfg(target_os = "macos")]
+    native::recording(flag(s.page == Page::Hotkey));
     let filter = if s.page == Page::Home && s.filter == 0 && draws_pages() {
         "Ask AI".to_owned()
     } else {
@@ -315,6 +317,7 @@ pub(crate) fn page_name(s: &State) -> String {
 
 pub(crate) fn placeholder(s: &State) -> String {
     let hint = match s.page {
+        Page::Hotkey if cfg!(target_os = "macos") => "Press or type a shortcut, e.g. Ctrl+Alt+N…",
         Page::Hotkey => "Type a shortcut, e.g. Ctrl+Alt+N…",
         Page::Alias => "Type a short alias…",
         Page::Ask => "Ask a question…",

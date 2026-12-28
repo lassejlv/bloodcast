@@ -87,7 +87,7 @@ static const CGFloat listHeight = 424, footerInset = 52, pillHeight = 36, pillMa
 @property NSRunningApplication *previous;
 @property NSMutableArray *events;
 @property NSMutableArray<NSArray *> *targets;
-@property BOOL confirming;
+@property BOOL confirming, recording;
 - (void)replaceRows:(NSMutableArray *)rows;
 - (NSTextField *)searchField:(Class)kind;
 - (void)button:(id)sender;
@@ -132,6 +132,9 @@ uint32_t bc_update(void);
 // bit 1 checks for updates automatically, bit 2 installs them and bit 4 allows installing
 uint32_t updateHabits(void);
 void setUpdateHabit(uint32_t habit, BOOL on);
+// whether accessibility access is on right now, and the way to its page in system settings
+uint32_t bc_access(void);
+void bc_ask_access(void);
 void settingsKeysChanged(uint32_t keys);
 // capability bits for the launcher shortcut, 2 when there is one, 8 for ⌃ ⌥ space and 1 << 22 for ⌘ space
 uint32_t launchKeys(void);

@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 
 use serde::{Deserialize, Serialize};
 
+use crate::app::commands::paste;
 use crate::app::filters::filter_label;
 use crate::app::native::{self, path_in};
 use crate::app::navigation::{navigate, refresh};
@@ -237,11 +238,21 @@ pub(crate) fn emoji_action(s: &mut State, row: &Row, label: &str) {
         refresh(s);
         return;
     }
-    if label == "Paste" && native::paste(0, row.id.as_bytes()) == 1 {
+    let pasted = if label == "Paste" {
+        paste(s, 0, row.id.as_bytes())
+    } else {
+        0
+    };
+    if pasted == 1 {
         s.hide = true;
+    } else if pasted == 2 {
+        s.status = format!("Copied {}", row.id);
     } else if native::copy(row.id.as_bytes()) == 1 {
         s.hide = s.hotkey;
         s.status = format!("Copied {}", row.id);
+        if label == "Paste" && cfg!(target_os = "macos") {
+            toast(s, Tone::Info, "Paste unavailable. Copied instead.");
+        }
     } else {
         toast(s, Tone::Failure, &format!("Couldn’t copy {}", row.id));
         return;

@@ -159,6 +159,27 @@ fn leaving_an_assistant_query_drops_its_late_reply() {
 }
 
 #[test]
+fn macos_hotkeys_accept_punctuation_and_national_letters() {
+    if !cfg!(target_os = "macos") {
+        for text in ["Ctrl+.", "Ctrl++", "Ctrl+Alt+-", "Ctrl+å"] {
+            assert_eq!(chord(text), None);
+        }
+        return;
+    }
+    assert_eq!(chord("Ctrl + ."), Some((1, 46, "Ctrl+.".to_owned())));
+    assert_eq!(keys("Ctrl+,"), Some((1, 44)));
+    assert_eq!(keys("Cmd+Shift+-"), Some((12, 45)));
+    assert_eq!(chord("ctrl++"), Some((1, 43, "Ctrl++".to_owned())));
+    assert_eq!(
+        chord("ctrl+alt+å"),
+        Some((3, 0xC5, "Ctrl+Option+Å".to_owned()))
+    );
+    for text in [".", "Shift+.", "+", "++", "Ctrl+", "Ctrl+.."] {
+        assert_eq!(chord(text), None, "{text}");
+    }
+}
+
+#[test]
 fn macos_window_commands_accept_arrow_shortcuts_and_keep_existing_action_ids() {
     if cfg!(target_os = "macos") {
         assert_eq!(keys("Ctrl+Shift+Cmd+Left"), Some((13, 63234)));

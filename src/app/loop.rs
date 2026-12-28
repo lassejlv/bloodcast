@@ -7,6 +7,7 @@ use std::mem;
 use serde_json::json;
 
 use crate::app::bindings::apply_hotkey;
+use crate::app::commands::paste;
 use crate::app::events::handle;
 use crate::app::jobs::{Job, PipeChild, advance, now_ns, request_job, write_atomic};
 use crate::app::native::{self, flag, on_windows, path_in};
@@ -413,8 +414,15 @@ fn paste_pending(s: &mut State) {
     let can_paste = s.capabilities & 16 != 0;
     let text = mem::take(&mut s.paste_pending);
     if !text.is_empty() {
-        if can_paste && native::paste(0, text.as_bytes()) == 1 {
+        let pasted = if can_paste {
+            paste(s, 0, text.as_bytes())
+        } else {
+            0
+        };
+        if pasted == 1 {
             s.hide = true;
+        } else if pasted == 2 {
+            // The dialog already said it was copied.
         } else if native::copy(text.as_bytes()) == 1 {
             toast(s, Tone::Info, "Paste unavailable. Copied instead.");
         } else {
@@ -423,8 +431,15 @@ fn paste_pending(s: &mut State) {
     }
     let file = mem::take(&mut s.file_pending);
     if !file.is_empty() {
-        if s.file_paste && can_paste && native::paste(4, file.as_bytes()) == 1 {
+        let pasted = if s.file_paste && can_paste {
+            paste(s, 4, file.as_bytes())
+        } else {
+            0
+        };
+        if pasted == 1 {
             s.hide = true;
+        } else if pasted == 2 {
+            // The dialog already said it was copied.
         } else if native::copy_rich(4, file.as_bytes()) != 1 {
             toast(s, Tone::Failure, "Couldn’t copy the file");
         } else if s.file_paste {
