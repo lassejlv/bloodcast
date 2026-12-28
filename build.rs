@@ -38,6 +38,17 @@ const MACOS_FRAMEWORKS: [&str; 10] = [
     "ServiceManagement",
 ];
 
+const LINUX_SOURCES: [&str; 8] = [
+    "native/linux/gtk.c",
+    "native/linux/page.c",
+    "native/linux/toast.c",
+    "native/linux/settings.c",
+    "native/linux/dialogs.c",
+    "native/linux/clipboard.c",
+    "native/linux/hotkeys.c",
+    "native/linux/management.c",
+];
+
 const WINDOWS_SOURCES: [&str; 6] = [
     "native/windows/canvas.cpp",
     "native/windows/form.cpp",
@@ -131,7 +142,7 @@ fn linux() {
             })
     });
     cc::Build::new()
-        .file("native/linux/gtk.c")
+        .files(LINUX_SOURCES)
         .includes(packages.iter().flat_map(|package| &package.include_paths))
         .extra_warnings(false)
         .compile("bloodcast_native");
