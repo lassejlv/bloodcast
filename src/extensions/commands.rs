@@ -25,6 +25,7 @@ pub(crate) fn start_command(s: &mut State) {
     let args = encode(&s.args);
     open_page(s);
     let id = s.command.clone();
+    s.view.waiting_without_page = s.installed.iter().any(|row| row.id == id && row.no_view);
     turn_on(s, &id);
     let light = if s.settings.light {
         r#","light":true"#

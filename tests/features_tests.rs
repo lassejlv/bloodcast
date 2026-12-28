@@ -102,6 +102,16 @@ fn manifest_only_indexing_lists_commands_without_starting_the_bridge() {
     assert_eq!(s.catalog[0].id, "sample/demo");
     assert_eq!(s.catalog[0].fields[0].placeholder, "name");
     assert!(s.outbox.is_empty());
+
+    fs::write(path.join("src/invalid.js"), "throw new Error()").expect("install missing command");
+    discover(&mut s);
+    assert_eq!(s.catalog.len(), 2);
+    s.visible = true;
+    navigate(&mut s, Page::Plugin);
+    s.changed = true;
+    s.command = "sample/invalid".to_owned();
+    crate::extensions::commands::start_command(&mut s);
+    assert!(!crate::app::r#loop::should_render(&s));
 }
 
 #[test]

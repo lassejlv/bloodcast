@@ -68,6 +68,7 @@ pub(crate) struct Reply {
     pub(crate) choice: u64,
     pub(crate) error: String,
     pub(crate) done: bool,
+    pub(crate) hide: bool,
     pub(crate) more: bool,
     pub(crate) installed: bool,
     pub(crate) id: String,
@@ -81,6 +82,7 @@ pub(crate) struct ExtensionView {
     pub(crate) detail: String,
     pub(crate) detail_ready: bool,
     pub(crate) form: bool,
+    pub(crate) waiting_without_page: bool,
     pub(crate) pending: bool,
     pub(crate) choices: Vec<String>,
     pub(crate) choice: u64,
@@ -310,6 +312,7 @@ fn list_response(s: &mut State, response: Reply) {
             icon: item.icon,
             keywords: item.subtitle,
             fields: item.fields,
+            no_view: item.mode == "no-view",
             bar: item.mode == "menu-bar",
             every: item.interval,
             ..Row::default()
@@ -327,6 +330,7 @@ fn list_response(s: &mut State, response: Reply) {
 /// Shows what a running command drew, or goes home when it finished.
 fn page_response(s: &mut State, response: &Reply) {
     if response.done {
+        s.hide |= response.hide;
         s.plugin.clear();
         navigate(s, Page::Home);
     } else {

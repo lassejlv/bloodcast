@@ -71,6 +71,10 @@ pub(crate) fn wait_until(wait_ms: u32, now: u64, due: u64) -> u32 {
     u32::try_from(remaining).map_or(wait_ms, |remaining| remaining.min(wait_ms))
 }
 
+pub(crate) fn should_render(s: &State) -> bool {
+    s.changed && s.visible && !s.hide && !s.view.waiting_without_page
+}
+
 pub(crate) fn event_loop(s: &mut State) {
     let mut input = vec![0; INPUT];
     let mut clipboard_at = 0;
@@ -306,7 +310,7 @@ pub(crate) fn event_loop(s: &mut State) {
             clean_bindings(s);
         }
         paste_pending(s);
-        if s.changed && s.visible {
+        if should_render(s) {
             s.changed = false;
             render(s);
         }

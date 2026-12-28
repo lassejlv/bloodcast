@@ -297,3 +297,29 @@ test("closing a view cancels timers and a failed action does not stop the host",
   assert.equal((await send({ op: "close" })).done, true);
   assert.equal((await send({ op: "run", id: "sample/wait" })).message, "complete");
 });
+
+test("closeMainWindow lets a no-view command finish before hiding the launcher", async (t) => {
+  const { send } = fixture(t, { "player.js": `
+    const { closeMainWindow, showHUD } = require("@raycast/api");
+    module.exports = async () => {
+      await closeMainWindow({ clearRootSearch: true });
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await showHUD("Playback changed");
+    };` });
+  assert.deepEqual(await send({ op: "run", id: "sample/player" }),
+    { done: true, hide: true, message: "Playback changed" });
+});
+
+test("a view can explicitly close the launcher from an action", async (t) => {
+  const { send } = fixture(t, { "player.tsx": `
+    import { Action, ActionPanel, List, closeMainWindow } from "@raycast/api";
+    export default function Player() {
+      return <List><List.Item title="Track" actions={
+        <ActionPanel><Action title="Play" onAction={() => closeMainWindow()} /></ActionPanel>
+      } /></List>;
+    }` });
+  const page = await send({ op: "run", id: "sample/player" });
+  assert.equal(page.items[0].title, "Track");
+  assert.deepEqual(await send({ op: "action", index: 0, action: 0 }),
+    { done: true, hide: true, message: "" });
+});

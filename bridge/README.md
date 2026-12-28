@@ -83,6 +83,8 @@ Wait for the updated rows before acting. `list` returns `items` with `id` (`fold
 {"items":[{"id":"27","title":"404","subtitle":"Not Found","icon":"","actions":["Open in Browser","Copy Code"]}],"placeholder":"Filter by code or description","detail":"","message":"","done":false}
 ```
 
+An explicit `closeMainWindow()` adds `hide: true` to the final reply. A no-view command can finish its work before the launcher hides. Ordinary completion returns to the launcher.
+
 The app also sends `select`, `more`, `choose` (dropdown), `field` and `submit` (forms), `confirm` and `auth`. `index` and `action` are zero-based positions in the most recent snapshot. `back` pops a pushed view, or finishes the root. `close` and a new `run` cancel the previous worker; `done:true` ends a command, not the host. `no-view` commands return their last HUD/toast in `message`. `style` is `success`, `failure`, `animated`, `hidden` (dismiss) or `quiet` (footer only), and is omitted for a HUD. A toast still showing after 100 ms arrives early as `{"topic":"toast"}`. An `error` is safe to display; an action error can leave the current view usable.
 
 Commands without a page run next to the open one, one process per command. `refresh` runs a scheduled or menu bar command, `pick` runs a menu item by its `key`, `restore` returns the saved menu bar item, `forget` removes it and `live` keeps a menu updating until stdin closes. They answer with `{"topic":"bar"}` (menu as JSON in `view`, empty to remove it), `subtitle` and `notice`, and `{"topic":"rest"}` when none are left. `{"topic":"launch"}` means a command opened another command's page, which replaces the current one. Background runs stop after a minute and show no messages.

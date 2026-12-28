@@ -198,13 +198,14 @@ function createViews(api, send, fail) {
   let message = "";
   let style;
   let scheduled;
+  let hide;
   let done = false;
   let opened = 0;
 
   function publish(error) {
     clearImmediate(scheduled);
     scheduled = undefined;
-    if (done) return send({ done, message, style: style === "animated" ? undefined : style });
+    if (done) return send({ done, hide, message, style: style === "animated" ? undefined : style });
     const screen = current();
     const { rows: actions, view, details, ...snapshot } = rows(screen, assets, markup, {
       push, pop, notify: (text) => notify(text, "failure"),
@@ -340,7 +341,7 @@ function createViews(api, send, fail) {
   Object.assign(api, {
     Action, ActionPanel, List, Grid, Detail, Form, SubmitFormAction: SubmitForm,
     useNavigation: () => navigation,
-    closeMainWindow: async () => close(),
+    closeMainWindow: async () => { hide = true; close(); },
     popToRoot: async () => { while (stack.length > 1) pop(); },
   });
 

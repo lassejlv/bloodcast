@@ -120,3 +120,48 @@ fn compact_mode_covers_only_an_untouched_home_screen() {
     navigate(&mut s, Page::Home);
     assert!(is_compact(&s));
 }
+
+#[test]
+fn only_active_commands_that_request_dismissal_hide_the_launcher() {
+    let mut s = state();
+    receive(&mut s, r#"{"done":true,"hide":true}"#);
+    assert!(!s.hide);
+    navigate(&mut s, Page::Plugin);
+    receive(&mut s, r#"{"done":true}"#);
+    assert_eq!(s.page, Page::Home);
+    assert!(!s.hide);
+    navigate(&mut s, Page::Plugin);
+    receive(
+        &mut s,
+        r#"{"done":true,"hide":true,"message":"Playback changed"}"#,
+    );
+    assert_eq!(s.page, Page::Home);
+    assert!(s.hide);
+    assert_eq!(s.notice, "Playback changed");
+}
+
+#[test]
+fn no_view_commands_skip_loading_and_home_frames_before_closing() {
+    use crate::app::r#loop::should_render;
+    use crate::extensions::commands::start_command;
+
+    let mut s = state();
+    s.visible = true;
+    s.bridge = true;
+    s.listing = true;
+    receive(
+        &mut s,
+        r#"{"items":[{"id":"player/play","title":"Play","mode":"no-view"},{"id":"player/list","title":"List","mode":"view"}]}"#,
+    );
+    navigate(&mut s, Page::Plugin);
+    s.command = "player/play".to_owned();
+    start_command(&mut s);
+    assert!(!should_render(&s));
+    receive(&mut s, r#"{"done":true,"hide":true}"#);
+    assert!(s.hide && !should_render(&s));
+    s.hide = false;
+    navigate(&mut s, Page::Plugin);
+    s.command = "player/list".to_owned();
+    start_command(&mut s);
+    assert!(should_render(&s));
+}

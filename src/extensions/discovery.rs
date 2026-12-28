@@ -131,6 +131,7 @@ fn command_rows(data: &str, root: &str, name: &str) -> Vec<Row> {
             keywords: manifest.title.clone(),
             kind: Kind::Extension,
             fields: argument_fields(&command.arguments),
+            no_view: command.mode == "no-view",
             bar: command.mode == "menu-bar",
             every: if command.mode == "view" {
                 0
