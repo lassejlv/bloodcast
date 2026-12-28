@@ -63,10 +63,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: Linux
+            runner: ubuntu-24.04
+            bun: bun-linux-x64
+            bun-sha256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
           - name: Windows
             runner: windows-2025
             bun: bun-windows-x64
             bun-sha256: a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511
+          # the only Mac runner with Xcode 27, and its minutes cost money
+          - name: macOS
+            runner: blacksmith-6vcpu-macos-27
+            bun: bun-darwin-aarch64
+            bun-sha256: f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,17 +112,26 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then 7z x -bso0 bun.zip; else unzip -q bun.zip; fi
           echo "$RUNNER_TEMP/$BUN" >> "$GITHUB_PATH"
 
+      # only main saves, so a pull request can't change what others restore
+      - name: Restore downloaded packages
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &packages |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.bun/install/cache
+          key: packages-${{ runner.os }}-${{ hashFiles('Cargo.lock', '**/bun.lock') }}
+
       - name: Check formatting
         if: runner.os == 'Linux'
         run: cargo fmt --check
 
       - name: Clippy
-        if: '!cancelled()'
         run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
       - name: Rust tests
-        if: '!cancelled()'
-        run: cargo test --locked --no-fail-fast
+        run: cargo test --locked
 
       - name: Native Mac tests
         if: runner.os == 'macOS'
@@ -126,12 +144,10 @@ jobs:
           swiftc -target arm64-apple-macos26.0 -parse-as-library -typecheck native/macos/Assistant.swift
 
       - name: Release build
-        if: '!cancelled()'
         run: cargo build --release --locked
 
       # the parts that run without a display, and the Mac's bash 3.2 only stops on a failed test, not on [[ ]]
       - name: Start the release build
-        if: '!cancelled()'
         run: |
           home=$(mktemp -d)
           [[ "$RUNNER_OS" != Windows ]] || home=$(cygpath -m "$home")
@@ -149,11 +165,19 @@ jobs:
           grep -q quarterly-report.txt <<< "$found"
 
       - name: Bridge tests
-        if: '!cancelled()'
+        env:
+          # on Windows some of them replace the real clipboard
+          BRIDGE_CLIPBOARD: 1
         run: |
           bun install --cwd bridge --frozen-lockfile --ignore-scripts
           cd bridge
           bun test
+
+      - name: Save downloaded packages
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *packages
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The one check to require. Skipped jobs count as passed on GitHub, so this
   # only accepts a skip when there was nothing but docs to check.
