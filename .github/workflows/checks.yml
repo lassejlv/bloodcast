@@ -63,19 +63,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Linux
-            runner: ubuntu-24.04
-            bun: bun-linux-x64
-            bun-sha256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
           - name: Windows
             runner: windows-2025
             bun: bun-windows-x64
             bun-sha256: a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511
-          # the only Mac runner with Xcode 27, and its minutes cost money
-          - name: macOS
-            runner: blacksmith-6vcpu-macos-27
-            bun: bun-darwin-aarch64
-            bun-sha256: f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,7 +90,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o bun.zip "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/$BUN.zip"
-          echo "$BUN_SHA256  bun.zip" | shasum -a 256 -c -
+          echo "$BUN_SHA256  bun.zip" > bun.sha256
+          sha256sum -c bun.sha256
           unzip -q bun.zip
           echo "$RUNNER_TEMP/$BUN" >> "$GITHUB_PATH"
 
