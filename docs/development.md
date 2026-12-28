@@ -51,7 +51,7 @@ Extensions that use the clipboard need `xclip` or `wl-clipboard`. Reading text f
 
 ## Windows
 
-You need Clang, the MSVC build tools and a recent Windows SDK. Use the MSVC Rust toolchain in a developer shell with `clang-cl` on `PATH`:
+You need the MSVC build tools, a recent Windows SDK and the **C++ Clang tools** from the Visual Studio installer. A separately installed LLVM can be too old for the Visual Studio headers. Use the MSVC Rust toolchain in a developer shell with `clang-cl` on `PATH`:
 
 ```powershell
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
@@ -83,6 +83,10 @@ cargo test --locked
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
 (cd bridge && bun test)
 ```
+
+On Windows, set `BRIDGE_CLIPBOARD=1` to include the bridge tests that replace your clipboard.
+
+Every pull request and every push to `main` runs all of this on Linux, Windows and macOS, along with a release build and the native Mac tests, in the [checks workflow](../.github/workflows/checks.yml). A change that only touches `docs/` or Markdown files skips the three builds. **Checks passed** sums up the result, so it's the one check to require.
 
 Run the search benchmarks with `cargo test --locked --release bench_search -- --ignored --nocapture --test-threads=1`.
 
