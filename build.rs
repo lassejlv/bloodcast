@@ -38,17 +38,6 @@ const MACOS_FRAMEWORKS: [&str; 10] = [
     "ServiceManagement",
 ];
 
-const LINUX_SOURCES: [&str; 8] = [
-    "native/linux/gtk.c",
-    "native/linux/page.c",
-    "native/linux/toast.c",
-    "native/linux/settings.c",
-    "native/linux/dialogs.c",
-    "native/linux/clipboard.c",
-    "native/linux/hotkeys.c",
-    "native/linux/management.c",
-];
-
 const WINDOWS_SOURCES: [&str; 6] = [
     "native/windows/canvas.cpp",
     "native/windows/form.cpp",
@@ -81,6 +70,17 @@ const WINDOWS_LIBRARIES: [&str; 22] = [
     "cfgmgr32",
     "uiautomationcore",
     "windowsapp",
+];
+
+const LINUX_SOURCES: [&str; 8] = [
+    "native/linux/gtk.c",
+    "native/linux/page.c",
+    "native/linux/toast.c",
+    "native/linux/settings.c",
+    "native/linux/dialogs.c",
+    "native/linux/clipboard.c",
+    "native/linux/hotkeys.c",
+    "native/linux/management.c",
 ];
 
 fn main() {
