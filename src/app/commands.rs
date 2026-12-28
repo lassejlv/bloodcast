@@ -26,7 +26,7 @@ use crate::features::intents::ask_now;
 use crate::features::notes::{note_action, notes_command};
 use crate::features::questions::read_moment;
 use crate::features::shortcuts::{read_shortcuts, shortcut_action, shortcut_command};
-use crate::features::switcher::{snapshot_windows, switch_target};
+use crate::features::switcher::{ALLOW_TITLES, snapshot_windows, switch_target};
 use crate::features::system::{system_command, uninstall_app};
 use crate::features::windows::move_window;
 use crate::search::applications::applications;
@@ -35,8 +35,6 @@ use crate::search::files::{FolderVisit, schedule_search};
 use crate::search::index::changed_app_keys;
 
 const OPEN_TIMEOUT: Duration = Duration::from_secs(4);
-const ACCESSIBILITY_SETTINGS: &str =
-    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
 pub(crate) fn open_path(path: &str, app: bool, reveal: bool) -> bool {
     let mut command;
@@ -100,7 +98,7 @@ fn opened(command: &mut Command) -> bool {
 }
 
 /// Pastes into the app Bloodcast opened over. When macOS doesn't allow that, copies instead, says
-/// so and offers the settings page, and returns 2.
+/// so and offers the guide, and returns 2.
 pub(crate) fn paste(s: &mut State, kind: u32, data: &[u8]) -> u32 {
     let result = native::paste(kind, data);
     if result != 2 {
@@ -114,18 +112,39 @@ pub(crate) fn paste(s: &mut State, kind: u32, data: &[u8]) -> u32 {
     if copied != 1 {
         return 0;
     }
-    let allowed = native::confirm(
-        b"Allow Bloodcast to paste?",
-        "Bloodcast needs Accessibility access to paste into other apps. This was copied instead, so you can paste it with ⌘V.\n\nIf Bloodcast is already on in System Settings, turn it off and on again, or remove it with − and add it back.".as_bytes(),
-        b"Open Settings",
-        0,
+    offer_access(
+        s,
+        "Allow Bloodcast to paste?",
+        "Bloodcast needs Accessibility access to paste into other apps. This was copied instead, so you can paste it with ⌘V.",
     );
-    if allowed == 1 {
-        #[cfg(target_os = "macos")]
-        native::ask_access();
-        s.hide = true;
-    }
     2
+}
+
+/// Opens the Accessibility guide.
+pub(crate) fn allow_access(s: &mut State) {
+    #[cfg(target_os = "macos")]
+    native::ask_access();
+    s.hide = true;
+}
+
+/// Says what needs Accessibility access and opens the guide when the user wants to allow it.
+pub(crate) fn offer_access(s: &mut State, title: &str, message: &str) {
+    if native::confirm(title.as_bytes(), message.as_bytes(), "Allow…".as_bytes(), 0) == 1 {
+        allow_access(s);
+    }
+}
+
+/// Explains why there's no selected text to work with.
+pub(crate) fn missing_selection(s: &mut State) {
+    if !native::access() {
+        offer_access(
+            s,
+            "Allow Bloodcast to read selected text?",
+            "Bloodcast needs Accessibility access to read the text you select in other apps.",
+        );
+    } else {
+        toast(s, Tone::Failure, "Select some text in another app first");
+    }
 }
 
 /// Runs the action at `index` in the selected row's action list.
@@ -166,12 +185,10 @@ pub(crate) fn launch(s: &mut State, index: u64) {
     match row.kind {
         Kind::Product => return store_action(s, &row, label),
         Kind::Target => {
-            if label != "Open Accessibility Settings" {
-                switch_target(s, row.target_index, index);
-            } else if open_path(ACCESSIBILITY_SETTINGS, false, false) {
-                s.hide = true;
+            if label == ALLOW_TITLES {
+                allow_access(s);
             } else {
-                toast(s, Tone::Failure, "Couldn’t open Accessibility Settings");
+                switch_target(s, row.target_index, index);
             }
             return;
         }

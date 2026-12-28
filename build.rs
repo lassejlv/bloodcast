@@ -2,7 +2,7 @@
 
 use std::env;
 
-const MACOS_SOURCES: [&str; 19] = [
+const MACOS_SOURCES: [&str; 20] = [
     "native/macos/Launcher.m",
     "native/macos/Controls.m",
     "native/macos/Rendering.m",
@@ -17,6 +17,7 @@ const MACOS_SOURCES: [&str; 19] = [
     "native/macos/Dialogs.m",
     "native/macos/Settings.m",
     "native/macos/Onboarding.m",
+    "native/macos/Permissions.m",
     "native/macos/WindowManagement.m",
     "native/macos/Clipboard.m",
     "native/macos/Snippets.m",

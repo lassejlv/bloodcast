@@ -2,7 +2,6 @@
 
 use std::process::Stdio;
 
-use crate::app::commands::open_path;
 use crate::app::jobs::{Finished, PipeChild, argv_command, self_path};
 use crate::app::native::{self, flag, on_windows};
 use crate::app::navigation::refresh;
@@ -356,15 +355,12 @@ pub(crate) fn finish_system(s: &mut State, ok: bool, message: &str) {
     if message.contains("-1743") {
         if confirmed(
             "Allow Bloodcast to do this?",
-            "Turn on System Events and Finder for Bloodcast under Privacy & Security → Automation, then try again.",
-            "Open Settings",
+            "Bloodcast needs to control Finder and System Events. Allow both, then try again.",
+            "Allow…",
             false,
         ) {
-            open_path(
-                "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
-                false,
-                false,
-            );
+            #[cfg(target_os = "macos")]
+            native::ask_automation();
         }
         return;
     }

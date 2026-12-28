@@ -21,6 +21,8 @@ mod ffi {
         pub(super) fn bc_access() -> u32;
         #[cfg(target_os = "macos")]
         pub(super) fn bc_ask_access();
+        #[cfg(target_os = "macos")]
+        pub(super) fn bc_ask_automation();
         pub(super) fn bc_window(action: u32) -> u32;
         pub(super) fn bc_targets(data: *mut u8, data_len: usize) -> u32;
         pub(super) fn bc_focus(index: u32) -> u32;
@@ -232,10 +234,16 @@ pub(crate) fn access() -> bool {
     true
 }
 
-/// ask for accessibility access and open its page in system settings
+/// open the accessibility page in system settings with the guide next to it
 #[cfg(target_os = "macos")]
 pub(crate) fn ask_access() {
     native!(bc_ask_access());
+}
+
+/// open the automation page in system settings with the guide next to it
+#[cfg(target_os = "macos")]
+pub(crate) fn ask_automation() {
+    native!(bc_ask_automation());
 }
 
 pub(crate) fn window(action: u32) -> u32 {

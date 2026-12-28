@@ -125,6 +125,19 @@ NSImage *avatar(NSString *path);
 NSView *answerCard(NSArray<NSString *> *card, CGFloat width);
 BOOL heardShortcut(void);
 void leaveGuide(void);
+
+typedef NS_ENUM(NSInteger, Permission) { PermissionAccess, PermissionAutomation, PermissionLogin };
+typedef NS_ENUM(NSInteger, AutomationAccess) { AutomationUnasked, AutomationAllowed, AutomationBlocked };
+BOOL accessAllowed(void);
+void readAutomation(void (^done)(AutomationAccess access));
+// Opens the permission's page in System Settings with a small guide next to it.
+void openPermissionGuide(Permission permission);
+void closePermissionGuide(void);
+void watchPermissions(void);
+void permissionsChanged(void);
+void settingsPermissionsChanged(void);
+void welcomePermissionsChanged(void);
+
 void showSkeleton(BOOL loading);
 void showUpdateBadge(void);
 BOOL startUpdater(void);
@@ -132,7 +145,7 @@ uint32_t bc_update(void);
 // bit 1 checks for updates automatically, bit 2 installs them and bit 4 allows installing
 uint32_t updateHabits(void);
 void setUpdateHabit(uint32_t habit, BOOL on);
-// whether accessibility access is on right now, and the way to its page in system settings
+// whether accessibility access is on right now, and the guide to its page in system settings
 uint32_t bc_access(void);
 void bc_ask_access(void);
 void settingsKeysChanged(uint32_t keys);

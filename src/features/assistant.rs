@@ -2,6 +2,7 @@
 
 use std::fs;
 
+use crate::app::commands::missing_selection;
 use crate::app::jobs::{Job, helper_path, now_ns, request_job};
 use crate::app::native::{self, path_in};
 use crate::app::navigation::{navigate, refresh};
@@ -278,7 +279,7 @@ pub(crate) fn ai_command(s: &mut State, id: &str) {
         return;
     };
     let Some(text) = selected_text() else {
-        toast(s, Tone::Failure, "Select some text in another app first");
+        missing_selection(s);
         return;
     };
     if text.len() > 12000 {
