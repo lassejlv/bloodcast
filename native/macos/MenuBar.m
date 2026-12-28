@@ -218,7 +218,7 @@ static NSArray *rowShapes(NSArray<NSDictionary *> *entries) {
     [self add:@"Settings…" to:menu action:@selector(settings:) key:@","];
     if (app.updates) [self add:@"Check for Updates…" to:menu action:@selector(update:) key:@""];
     [menu addItem:NSMenuItem.separatorItem];
-    [self add:@"Quit Bloodcast" to:menu action:@selector(quit:) key:@"q"];
+    [self add:@"Quit Bloodcast" to:menu action:@selector(quit:) key:@""];
 }
 - (void)open:(id)sender { emit(55); wake(); }
 - (void)settings:(id)sender { emit(55 | 256); wake(); }

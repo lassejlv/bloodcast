@@ -151,7 +151,7 @@ static NSImage *panelMask(void) {
         NSString *title = _availableVersion ? [NSString stringWithFormat:@"Update to %@…", _availableVersion] : @"Check for Updates…";
         [items insertObject:@[title, @38, @""] atIndex:_availableVersion ? 0 : items.count];
     }
-    [items addObject:@[@"Quit Bloodcast", @11, @"q"]];
+    [items addObject:@[@"Quit Bloodcast", @11, @""]];
     for (NSArray *entry in items) {
         NSMenuItem *item = [_menu addItemWithTitle:entry[0] action:@selector(button:) keyEquivalent:entry[2]];
         item.target = self;
