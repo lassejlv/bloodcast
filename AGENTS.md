@@ -18,6 +18,7 @@ See [docs/development.md](docs/development.md) for system packages, the bridge t
 | `bridge` | The Bun side of extensions. `bridge.cjs` starts `src/host.cjs`, or `src/worker.cjs` for each running command. `store/` holds the bundled extensions |
 | `native` | One folder per system: AppKit, GTK and Win32 |
 | `native/windows` | The launcher in C, one file per topic, and extension pages, menus and the tray in C++. The C files share `panel.h`, and all of them share `launcher.h` |
+| `native/linux` | The launcher in C, one file per topic. All of them share `launcher.h` |
 | `data`, `icons` | Shipped with the app. `scripts/emoji.py` and `scripts/places.py` write `data/emoji.txt` and `data/places.txt` |
 | `scripts/macos` | Building, signing, notarizing and releasing the Mac app |
 
