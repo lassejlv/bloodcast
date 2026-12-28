@@ -39,14 +39,6 @@ uint32_t bc_paste(uint32_t kind, const uint8_t *data, size_t len) {
     }
 }
 
-void bc_ask_access(void) {
-    @autoreleasepool {
-        // the prompt lists Bloodcast in system settings, which may already be open
-        AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
-        [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
-    }
-}
-
 static NSInteger seen = -1;
 
 /**
@@ -140,11 +132,7 @@ static NSString *copiedSelection(pid_t process) {
 
 uint32_t bc_selection(uint8_t *out, size_t cap) {
     @autoreleasepool {
-        // macOS explains the permission itself. Once per run is enough.
-        static BOOL asked;
-        BOOL trusted = AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt:@(!asked)});
-        asked = YES;
-        if (!trusted) return 0;
+        if (!AXIsProcessTrusted()) return 0;
         NSRunningApplication *target = app.shown ? app.previous : NSWorkspace.sharedWorkspace.frontmostApplication;
         if (!target || target.terminated || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier) return 0;
         NSString *text = focusedSelection(target.processIdentifier);

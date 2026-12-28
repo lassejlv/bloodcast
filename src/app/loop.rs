@@ -7,7 +7,7 @@ use std::mem;
 use serde_json::json;
 
 use crate::app::bindings::apply_hotkey;
-use crate::app::commands::paste;
+use crate::app::commands::{missing_selection, paste};
 use crate::app::events::handle;
 use crate::app::jobs::{Job, PipeChild, advance, now_ns, request_job, write_atomic};
 use crate::app::native::{self, flag, on_windows, path_in};
@@ -367,6 +367,11 @@ fn answer_extensions(s: &mut State, input: &mut [u8]) {
             json!(id),
             json!(text)
         ));
+        // Extensions only learn that nothing is selected, so say why once.
+        if count == 0 && !s.access_offered && !native::access() {
+            s.access_offered = true;
+            missing_selection(s);
+        }
     }
 }
 

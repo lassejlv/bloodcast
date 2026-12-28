@@ -1,4 +1,4 @@
-use crate::app::commands::open_path;
+use crate::app::commands::offer_access;
 use crate::app::native;
 use crate::app::state::State;
 use crate::app::toasts::{Tone, toast};
@@ -53,21 +53,11 @@ pub(crate) fn move_window(s: &mut State, action: u32) {
             Tone::Failure,
             "Window management isn’t available on this desktop",
         ),
-        4 => {
-            let allowed = native::confirm(
-                "Allow window management?".as_bytes(),
-                "Bloodcast needs Accessibility access to move other apps’ windows. You can grant access in System Settings.".as_bytes(),
-                "Open Settings".as_bytes(),
-                0,
-            );
-            if allowed == 1 {
-                open_path(
-                    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-                    false,
-                    false,
-                );
-            }
-        }
+        4 => offer_access(
+            s,
+            "Allow window management?",
+            "Bloodcast needs Accessibility access to move other apps’ windows.",
+        ),
         _ => toast(s, Tone::Failure, "This window couldn’t be moved or resized"),
     }
 }

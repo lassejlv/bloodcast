@@ -184,6 +184,8 @@ pub(crate) struct State {
     /// Extensions waiting for an AI provider, and commands waiting for the selected text.
     pub(crate) questions: Vec<u64>,
     pub(crate) selections: Vec<String>,
+    /// Whether an extension's request for selected text has already led to the Accessibility guide.
+    pub(crate) access_offered: bool,
     pub(crate) auth: bool,
     pub(crate) auth_url: String,
     pub(crate) auth_scheme: String,
@@ -316,6 +318,7 @@ impl Default for State {
             summoned: false,
             questions: Vec::new(),
             selections: Vec::new(),
+            access_offered: false,
             auth: false,
             auth_url: String::new(),
             auth_scheme: String::new(),

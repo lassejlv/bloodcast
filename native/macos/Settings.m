@@ -15,10 +15,12 @@ typedef NS_ENUM(NSInteger, LauncherDestination) {
 @property SettingsPage page;
 @property BOOL light, glass, history, encrypted, extensions, trusted;
 @property SMAppServiceStatus login;
+@property AutomationAccess automation;
 @property uint32_t flags;
 @property NSMutableSet<NSString *> *opened;
 - (void)extensionsChanged;
 - (void)keysChanged;
+- (void)permissionsChanged;
 @property NSMutableArray<NSString *> *codexModels, *claudeModels;
 @end
 
@@ -165,7 +167,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 - (void)controlTextDidChange:(NSNotification *)note { [self filterPages]; }
 
 - (void)filterPages {
-    NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome snippets expand keyword text replacement typing spotlight command cmd space replace menu bar status icon tray background login startup boot permissions accessibility privacy automatic download install quit exit",
+    NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome snippets expand keyword text replacement typing spotlight command cmd space replace menu bar status icon tray background login startup boot permissions accessibility automation privacy automatic download install quit exit",
                        @"appearance theme light dark translucent background glass transparency compact mode size window",
                        @"clipboard history privacy encrypted storage copy paste",
                        @"extensions raycast store manage install uninstall remove disable commands configure folder plugins",
@@ -258,6 +260,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     if (sender.tag == 54) _flags = (_flags & ~(1u << 23)) | (on ? 1u << 23 : 0);
     if (sender.tag == 56) _flags = (_flags & ~(1u << 24)) | (on ? 1u << 24 : 0);
     emit((uint32_t)sender.tag | (on ? 256 : 0));
+    if (sender.tag == 52 && on) openPermissionGuide(PermissionAccess);
     // the launcher answers a new shortcut with keysChanged
     if (sender.tag != 18 && sender.tag != 46 && sender.tag != 52 && sender.tag != 54 && sender.tag != 56) [self showPage];
 }
@@ -274,11 +277,11 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
         alert.informativeText = error.localizedDescription ?: @"Try again from System Settings → General → Login Items.";
         [alert runModal];
     }
-    if (on && service.status == SMAppServiceStatusRequiresApproval) [SMAppService openSystemSettingsLoginItems];
+    if (on && service.status == SMAppServiceStatusRequiresApproval) openPermissionGuide(PermissionLogin);
     [self redrawLater];
 }
 
-- (void)askAccess:(id)sender { bc_ask_access(); }
+- (void)allow:(NSButton *)sender { openPermissionGuide(sender.tag); }
 
 - (void)changeUpdates:(NSSwitch *)sender {
     setUpdateHabit((uint32_t)sender.tag, sender.state == NSControlStateValueOn);
@@ -287,9 +290,28 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 
 - (void)becomeKeyWindow {
     [super becomeKeyWindow];
-    // access and login items change in system settings
-    if (_detail && _page == General && _matches.count &&
-        (_trusted != AXIsProcessTrusted() || _login != SMAppService.mainAppService.status)) [self showPage];
+    [self permissionsChanged];
+}
+
+// access and login items change in system settings
+- (void)permissionsChanged {
+    if (!_detail || _page != General || !_matches.count) return;
+    if (_trusted != accessAllowed() || _login != SMAppService.mainAppService.status) [self showPage];
+    __weak SettingsWindow *weak = self;
+    readAutomation(^(AutomationAccess access) {
+        if (weak.automation == access) return;
+        weak.automation = access;
+        [weak redrawLater];
+    });
+}
+
+- (NSView *)permissionRow:(Permission)permission name:(NSString *)name hint:(NSString *)hint allowed:(BOOL)allowed blocked:(BOOL)blocked {
+    NSControl *status = blocked ? [NSButton buttonWithTitle:@"Allow…" target:self action:@selector(allow:)] :
+        settingText(allowed ? @"Allowed" : @"Asks when needed", 13, NSFontWeightMedium, NSColor.secondaryLabelColor);
+    status.tag = permission;
+    status.cell.accessibilityLabel = blocked ? [@"Allow " stringByAppendingString:name] :
+        [name stringByAppendingString:allowed ? @" allowed" : @" asks when needed"];
+    return row(name, hint, status);
 }
 
 - (void)chooseLook:(LookChoice *)sender {
@@ -324,10 +346,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     shortcut.accessibilityLabel = @"Open Bloodcast";
     NSString *spotlight = replace && !replaced ? @"Another app uses ⌘ Space, so Bloodcast keeps its usual shortcut." :
         @"Open Bloodcast with ⌘ Space. Spotlight gets it back when you turn this off or quit Bloodcast.";
-    _trusted = AXIsProcessTrusted();
-    NSView *access = _trusted ? settingText(@"Allowed", 13, NSFontWeightMedium, NSColor.secondaryLabelColor) :
-        [NSButton buttonWithTitle:@"Allow…" target:self action:@selector(askAccess:)];
-    access.accessibilityLabel = _trusted ? @"Accessibility allowed" : @"Allow Accessibility";
+    _trusted = accessAllowed();
     NSButton *refresh = [NSButton buttonWithTitle:@"Refresh Now" target:app action:@selector(button:)];
     refresh.tag = 20;
     NSButton *quit = [NSButton buttonWithTitle:@"Quit" target:app action:@selector(button:)];
@@ -348,8 +367,10 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
                 [self toggle:@"Show in menu bar" code:56 value:(_flags & (1u << 24)) != 0])
         ]),
         section(@"Permissions", @[
-            row(@"Accessibility", _trusted ? @"Bloodcast can paste, expand snippets, arrange windows and read selected text." :
-                @"Needed to paste, expand snippets, arrange windows and read selected text.", access)
+            [self permissionRow:PermissionAccess name:@"Accessibility" hint:@"Paste, expand snippets, arrange windows and read selected text."
+                allowed:_trusted blocked:!_trusted],
+            [self permissionRow:PermissionAutomation name:@"Automation" hint:@"Restart, empty the Trash and run other system commands."
+                allowed:_automation == AutomationAllowed blocked:_automation == AutomationBlocked]
         ])
     ] mutableCopy];
     if (_flags & 128) [sections addObject:[self updatesSection]];
@@ -797,6 +818,10 @@ void settingsKeysChanged(uint32_t keys) {
     SettingsWindow *prefs = (SettingsWindow *)app.preferences;
     prefs.flags = (prefs.flags & ~(2u | 8u | 1u << 22)) | keys;
     if (prefs.visible) [prefs keysChanged];
+}
+
+void settingsPermissionsChanged(void) {
+    if (app.preferences.visible && [app.preferences isKindOfClass:SettingsWindow.class]) [(SettingsWindow *)app.preferences permissionsChanged];
 }
 
 void bc_extensions(const uint8_t *data, size_t len) {

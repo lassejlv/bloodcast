@@ -30,6 +30,13 @@ clang -fobjc-arc -framework Cocoa -framework Carbon tests/macos/ShortcutKeyTests
 /tmp/bloodcast-shortcuts
 ```
 
+To check where the permission guide goes next to System Settings:
+
+```sh
+clang -fobjc-arc -framework Foundation tests/macos/GuidePlacementTests.m -o /tmp/bloodcast-placement
+/tmp/bloodcast-placement
+```
+
 ## Linux
 
 On Ubuntu:

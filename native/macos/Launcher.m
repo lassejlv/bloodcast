@@ -682,6 +682,7 @@ uint32_t bc_open(void) {
         [NSApp finishLaunching];
         [app setup];
         watchApplications();
+        watchPermissions();
         EventTypeSpec type = { kEventClassKeyboard, kEventHotKeyPressed };
         app.updates = startUpdater();
         uint32_t updates = app.updates ? 128 : 0;
@@ -764,6 +765,7 @@ void bc_close(void) {
         restoreSpotlight();
         for (uint32_t slot = 1; slot <= 256; slot++) bc_bind(slot, 0, 0);
         if (keyHandler) RemoveEventHandler(keyHandler);
+        closePermissionGuide();
         [app.preferences close];
         [app.welcome close];
         [app.editor close];

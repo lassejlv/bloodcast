@@ -46,7 +46,9 @@ On a Mac you can also press a shortcut that has Ctrl or Option in it, and use pu
 
 ## Pasting on a Mac
 
-Pasting emoji, snippets and clipboard entries into other apps needs Accessibility access. Without it, Bloodcast copies instead and offers to open the right settings page. If Bloodcast is already on there but still can't paste, the permission may belong to an older build: turn it off and on again, or remove it with − and add it back.
+Pasting emoji, snippets and clipboard entries into other apps needs Accessibility access. Without it, Bloodcast copies instead and offers to set it up. It opens the right page in System Settings with a small window next to it: drag the Bloodcast icon from there into the list. If you can't drag, click the icon and turn on Bloodcast in the list. From macOS 27.3, click **+** in System Settings and choose Bloodcast instead, then **Override System Protections**.
+
+If Bloodcast is already on there but still can't paste, the permission belongs to an older build. Select it, click **−** and add it again. **Settings → General → Permissions** shows what's allowed.
 
 Bloodcast counts launches locally to rank results. It doesn't save your searches.
 

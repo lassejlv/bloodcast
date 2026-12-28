@@ -10,6 +10,9 @@ use crate::search::ranking::rank;
 /// Room for the native list of open windows.
 const TARGET_BYTES: usize = 1024 * 1024;
 
+/// The action that opens the Accessibility guide.
+pub(crate) const ALLOW_TITLES: &str = "Allow Window Titles…";
+
 pub(crate) fn target_rows(output: &str) -> Vec<Row> {
     let mut rows = Vec::new();
     for (index, line) in (0..).zip(output.lines()) {
@@ -69,7 +72,7 @@ pub(crate) fn snapshot_windows(s: &mut State) {
         } else if !native::access() && s.filter != 1 {
             s.status = "Window titles need Accessibility access".into();
             for target in &mut s.targets {
-                target.actions.push("Open Accessibility Settings".into());
+                target.actions.push(ALLOW_TITLES.into());
             }
         }
     } else {

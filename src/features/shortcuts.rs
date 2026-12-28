@@ -8,7 +8,7 @@ use chrono::Local;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 
-use crate::app::commands::{open_path, paste};
+use crate::app::commands::{missing_selection, open_path, paste};
 use crate::app::native::{self, flag, path_in};
 use crate::app::navigation::{navigate, refresh};
 use crate::app::preferences::show_panel;
@@ -785,7 +785,7 @@ pub(crate) fn run_prompt(s: &mut State, item: &Shortcut, values: &Substitutions)
     let mut filled = values.clone();
     if uses {
         let Some(text) = selected_text() else {
-            toast(s, Tone::Failure, "Select some text in another app first");
+            missing_selection(s);
             return;
         };
         if text.len() > 12000 {

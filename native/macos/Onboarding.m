@@ -1,7 +1,7 @@
 #import "Launcher.h"
 
 static const CGFloat guideWidth = 680, guideHeight = 520, stageTop = 34, stageHeight = 292;
-enum { stepWelcome, stepShortcut, stepLook, stepExtensions, stepReady, stepCount };
+enum { stepWelcome, stepShortcut, stepLook, stepAccess, stepExtensions, stepReady, stepCount };
 
 static NSColor *inverse(NSView *view) {
     NSString *name = [view.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
@@ -114,7 +114,7 @@ static NSColor *inverse(NSView *view) {
 @property id keys;
 @property NSInteger step, demo;
 @property uint32_t flags;
-@property BOOL light, keepHistory, extensions, tried, glass;
+@property BOOL light, keepHistory, extensions, tried, glass, allowed;
 @end
 
 static Guide *guide;
@@ -258,6 +258,13 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
             line = @"You can change both later in Settings.";
             [self buildLook];
             break;
+        case stepAccess:
+            _allowed = accessAllowed();
+            title = _allowed ? @"Bloodcast can paste for you" : @"Let Bloodcast paste for you";
+            line = _allowed ? @"All of this works now." : @"macOS asks you to add Bloodcast to a list first.";
+            if (!_allowed) next = @"Allow…";
+            [self buildAccess];
+            break;
         case stepExtensions:
             title = @"Use Raycast extensions?";
             line = @"Add tools from the Raycast Store. Not all of them run yet. Downloads about 20 MB.";
@@ -279,7 +286,7 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
     NSSize size = _next.intrinsicContentSize;
     _next.frame = NSMakeRect(guideWidth - 24 - size.width, 24, size.width, 36);
     _next.needsDisplay = YES;
-    _skip.hidden = step != stepExtensions;
+    _skip.hidden = step != stepExtensions && (step != stepAccess || _allowed);
     [_skip setFrameOrigin:NSMakePoint(NSMinX(_next.frame) - NSWidth(_skip.frame) - 6, 24)];
     _back.hidden = step == stepWelcome;
     [_back setFrameOrigin:NSMakePoint(24, 24)];
@@ -443,6 +450,22 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
     [self show:stepLook from:0];
 }
 - (void)toggleHistory:(NSSwitch *)sender { _keepHistory = sender.state == NSControlStateValueOn; }
+- (void)buildAccess {
+    NSArray *uses = @[@[@"clipboard", @"Paste", @"Emoji, snippets and clipboard entries", @0x9562df], @[@"text-box", @"Expand snippets", @"While you type in any app", @0xe49728],
+                      @[@"window", @"Arrange windows", @"Move and resize them", @0x398fdf], @[@"sparkles", @"Read selected text", @"For AI commands", @0xf0a92e]];
+    for (NSUInteger i = 0; i < uses.count; i++) {
+        NSView *row = plate(NSMakeRect(110, stageHeight - 79 - i * 54, guideWidth - 220, 48));
+        ((NSBox *)row).cornerRadius = 12;
+        NSImageView *picture = [NSImageView imageViewWithImage:icon(resource([NSString stringWithFormat:@"icons/%@.png", uses[i][0]]), [uses[i][3] unsignedIntValue])];
+        picture.frame = NSMakeRect(12, 12, 24, 24);
+        [row addSubview:picture];
+        [row addSubview:label(uses[i][1], NSMakeRect(48, 15, 170, 18), 13, NSFontWeightMedium, NSColor.labelColor)];
+        NSTextField *note = label(uses[i][2], NSMakeRect(190, 15, 256, 18), 12, NSFontWeightRegular, ink(0.55));
+        note.alignment = NSTextAlignmentRight;
+        [row addSubview:note];
+        [_stage addSubview:row];
+    }
+}
 - (void)buildExtensions {
     NSArray *names = @[@"json-format", @"list-randomizer", @"url-tools", @"dice-and-coin", @"unix-timestamp", @"random-color",
                        @"code-review-emojis", @"thermo-convert", @"number-formatter", @"decimal-2-time", @"http-status-codes", @"percentage-calculator"];
@@ -492,10 +515,16 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
 - (void)goBack:(id)sender { if (_step > 0) [self show:_step - 1 from:-1]; }
 - (void)goNext:(id)sender {
     if (_step == stepReady) { [self finish:nil]; return; }
+    if (_step == stepAccess && !_allowed) { openPermissionGuide(PermissionAccess); return; }
     if (_step == stepExtensions) { _extensions = YES; emit(39 | 256); }
     [self show:_step + 1 from:1];
 }
 - (void)decline:(id)sender {
+    if (_step == stepAccess) {
+        closePermissionGuide();
+        [self show:stepExtensions from:1];
+        return;
+    }
     _extensions = NO;
     emit(39);
     [self show:stepReady from:1];
@@ -520,6 +549,10 @@ BOOL heardShortcut(void) {
 void leaveGuide(void) {
     [guide close];
     guide = nil;
+}
+
+void welcomePermissionsChanged(void) {
+    if (guide.step == stepAccess && guide.allowed != accessAllowed()) [guide show:stepAccess from:0];
 }
 
 void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t *logo, size_t len) {
