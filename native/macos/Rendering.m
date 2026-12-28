@@ -87,6 +87,8 @@ static void fitWindow(void) {
     placeToast();
 }
 
+static NSImage *appIcon(void);
+
 static void layoutFooter(NSString *status, NSString *action) {
     CGFloat actionWidth = 0;
     app.actionPill.hidden = !action.length;
@@ -112,8 +114,8 @@ static void layoutFooter(NSString *status, NSString *action) {
     app.status.stringValue = status;
     app.contextPill.toolTip = home ? nil : status;
     NSString *resources = NSBundle.mainBundle.resourcePath;
-    app.mark.image = app.layout == 1 ? icon([resources stringByAppendingPathComponent:@"icons/store.png"], 0xed4556) :
-        app.layout == 4 ? icon([resources stringByAppendingPathComponent:@"icons/emoji-smile.png"], 0xf0a92e) : NSApp.applicationIconImage;
+    if (!home && !app.compact) app.mark.image = app.layout == 1 ? icon([resources stringByAppendingPathComponent:@"icons/store.png"], 0xed4556) :
+        app.layout == 4 ? icon([resources stringByAppendingPathComponent:@"icons/emoji-smile.png"], 0xf0a92e) : appIcon();
     CGFloat text = MIN(ceil(app.status.fittingSize.width), panelWidth - actionWidth - 3 * pillMargin - 48);
     app.contextPill.frame = NSMakeRect(pillMargin, pillMargin, home ? pillHeight : text + 46, pillHeight);
     app.status.frame = NSMakeRect(34, 10, text, 16);
@@ -151,6 +153,14 @@ static NSImage *flattened(NSImage *source, CGFloat side) {
     CGContextRelease(context);
     NSImage *image = [[NSImage alloc] initWithCGImage:bitmap size:NSMakeSize(side, side)];
     CGImageRelease(bitmap);
+    return image;
+}
+
+static NSImage *appIcon(void) {
+    NSImage *image = [app.icons objectForKey:@"app"];
+    if (image) return image;
+    image = flattened(NSApp.applicationIconImage, 18);
+    [app.icons setObject:image forKey:@"app"];
     return image;
 }
 

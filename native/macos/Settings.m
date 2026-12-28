@@ -37,12 +37,14 @@ static NSArray<NSDictionary *> *installed;
 @interface SettingsGroup : NSStackView
 @end
 @implementation SettingsGroup
-- (void)drawRect:(NSRect)dirty {
-    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5) xRadius:12 yRadius:12];
-    [[NSColor.labelColor colorWithAlphaComponent:0.035] setFill];
-    [path fill];
-    [[NSColor.separatorColor colorWithAlphaComponent:NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast ? 0.5 : 0.085] setStroke];
-    [path stroke];
+// A layer's own fill and border, because Core Animation draws a bitmap this large on the GPU.
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer {
+    BOOL contrast = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldIncreaseContrast;
+    self.layer.cornerRadius = 12.5;
+    self.layer.backgroundColor = [NSColor.labelColor colorWithAlphaComponent:0.035].CGColor;
+    self.layer.borderWidth = 1;
+    self.layer.borderColor = [NSColor.separatorColor colorWithAlphaComponent:contrast ? 0.5 : 0.085].CGColor;
 }
 @end
 

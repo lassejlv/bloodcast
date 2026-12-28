@@ -44,14 +44,41 @@ static NSColor *inverse(NSView *view) {
 }
 @end
 
-@implementation LookChoice
+@implementation LookChoice {
+    CALayer *_picture;
+}
 - (BOOL)isFlipped { return YES; }
 - (void)setChosen:(BOOL)chosen {
     _chosen = chosen;
     self.needsDisplay = YES;
     self.accessibilityValue = @(chosen);
 }
+// Drawn into a bitmap of its own, because on a Retina display Core Animation draws anything this
+// large on the GPU, which costs about 50 MB for a second.
 - (void)drawRect:(NSRect)dirty {
+    if (!_picture) {
+        _picture = [CALayer layer];
+        [self.layer addSublayer:_picture];
+    }
+    CGFloat scale = self.window.backingScaleFactor ?: 2;
+    CGContextRef context = CGBitmapContextCreate(NULL, ceil(NSWidth(self.bounds) * scale), ceil(NSHeight(self.bounds) * scale), 8, 0,
+        NSColorSpace.sRGBColorSpace.CGColorSpace, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    if (!context) return;
+    CGContextTranslateCTM(context, 0, CGBitmapContextGetHeight(context));
+    CGContextScaleCTM(context, scale, -scale);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:context flipped:YES];
+    [self drawPicture];
+    [NSGraphicsContext restoreGraphicsState];
+    [CATransaction begin];
+    CATransaction.disableActions = YES;
+    _picture.frame = self.bounds;
+    _picture.contentsScale = scale;
+    _picture.contents = CFBridgingRelease(CGBitmapContextCreateImage(context));
+    [CATransaction commit];
+    CGContextRelease(context);
+}
+- (void)drawPicture {
     NSRect card = NSMakeRect(5, 5, NSWidth(self.bounds) - 10, NSHeight(self.bounds) - 36);
     NSColor *paint = _light ? NSColor.blackColor : NSColor.whiteColor;
     NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:card xRadius:16 yRadius:16];

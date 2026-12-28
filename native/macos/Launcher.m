@@ -43,6 +43,10 @@ static void underlapFooter(NSScrollView *scroll) {
     scroll.contentInsets = NSEdgeInsetsMake(0, 0, footerInset, 0);
 }
 
+// Matching the display's own profile costs up to 9 MB of conversion tables, which stay after the
+// window closes. The colours here are sRGB already.
+void keepColors(NSWindow *window) { window.colorSpace = NSColorSpace.sRGBColorSpace; }
+
 static NSImage *panelMask(void) {
     CGFloat side = panelRadius * 2 + 1;
     NSImage *mask = [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO drawingHandler:^BOOL(NSRect rect) {
@@ -115,6 +119,7 @@ static NSImage *panelMask(void) {
     if (@available(macOS 26, *)) {
         if (_glass && !NSWorkspace.sharedWorkspace.voiceOverEnabled) {
             GlassMenu *popup = [[GlassMenu alloc] initWithContentRect:NSZeroRect styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+            keepColors(popup);
             [popup present:_menu from:button];
             nativeMenu = NO;
         }
@@ -369,8 +374,7 @@ static NSImage *panelMask(void) {
 - (void)setup {
     NSRect bounds = NSMakeRect(0, 0, panelWidth, panelHeight);
     _window = [[Panel alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
-    // Matching the display's own profile here costs about 9 MB of conversion tables.
-    _window.colorSpace = NSColorSpace.sRGBColorSpace;
+    keepColors(_window);
     _window.title = @"Bloodcast";
     _window.delegate = self;
     _window.level = NSFloatingWindowLevel;
@@ -479,7 +483,7 @@ static NSImage *panelMask(void) {
     _actionPill = [[FooterPill alloc] initWithFrame:_contextPill.frame];
     [_body addSubview:_contextPill];
     [_body addSubview:_actionPill];
-    _mark = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
+    _mark = [NSImageView new];
     _mark.frame = NSMakeRect(10, 9, 18, 18);
     [_contextPill.content addSubview:_mark];
     _status = label(@"", NSMakeRect(34, 9, 0, 17), 13, NSFontWeightMedium, subdued());
@@ -747,6 +751,17 @@ void bc_tidy(void) {
         app.thumbnail.image = nil;
         [app.emoji load:[NSData data]];
         [app.icons removeAllObjects];
+        // The window server holds on to the bitmaps of a hidden window until it's on screen again,
+        // so put it there unseen for a moment.
+        Panel *window = app.window;
+        if (!window.visible) {
+            window.alphaValue = 0;
+            window.ignoresMouseEvents = YES;
+            [window orderBack:nil];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                if (!app.shown) [window orderOut:nil];
+            });
+        }
     }
     malloc_zone_pressure_relief(NULL, 0);
 }
