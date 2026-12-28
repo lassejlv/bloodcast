@@ -83,6 +83,17 @@ const WINDOWS_LIBRARIES: [&str; 22] = [
     "windowsapp",
 ];
 
+const LINUX_SOURCES: [&str; 8] = [
+    "native/linux/gtk.c",
+    "native/linux/page.c",
+    "native/linux/toast.c",
+    "native/linux/settings.c",
+    "native/linux/dialogs.c",
+    "native/linux/clipboard.c",
+    "native/linux/hotkeys.c",
+    "native/linux/management.c",
+];
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let system = env::var("CARGO_CFG_TARGET_OS").expect("Cargo names the target system");
@@ -142,7 +153,7 @@ fn linux() {
             })
     });
     cc::Build::new()
-        .file("native/linux/gtk.c")
+        .files(LINUX_SOURCES)
         .includes(packages.iter().flat_map(|package| &package.include_paths))
         .extra_warnings(false)
         .compile("bloodcast_native");
