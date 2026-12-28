@@ -67,6 +67,7 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
         NSRect bounds = NSMakeRect(0, 0, left + width + 16, height);
 
         NSPanel *panel = [[NSPanel alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+        keepColors(panel);
         panel.appearance = app.window.appearance;
         panel.backgroundColor = NSColor.clearColor;
         panel.opaque = NO;

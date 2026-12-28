@@ -158,6 +158,7 @@ void stopSnippets(void);
 NSScreen *pointerScreen(void);
 void bringForward(NSWindow *window);
 void placeToast(void);
+void keepColors(NSWindow *window);
 
 NSColor *viewColor(id value);
 BOOL isSymbol(NSDictionary *source);

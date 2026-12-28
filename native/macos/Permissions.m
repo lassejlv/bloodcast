@@ -113,6 +113,7 @@ static NSURL *appLocation(void) {
     NSRect bounds = {NSZeroPoint, guideSize};
     _panel = [[GuidePanel alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
         backing:NSBackingStoreBuffered defer:NO];
+    keepColors(_panel);
     _panel.title = @"Bloodcast permission";
     _panel.opaque = NO;
     _panel.backgroundColor = NSColor.clearColor;

@@ -166,6 +166,7 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
 @implementation Preferences
 - (instancetype)initWithContentRect:(NSRect)rect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backing defer:(BOOL)defer {
     if ((self = [super initWithContentRect:rect styleMask:style | NSWindowStyleMaskNonactivatingPanel backing:backing defer:defer])) {
+        keepColors(self);
         self.hidesOnDeactivate = NO;
         self.floatingPanel = NO;
         self.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace | NSWindowCollectionBehaviorFullScreenAuxiliary;
@@ -204,36 +205,51 @@ void shade(NSView *view, CALayer *layer, CGFloat strength) {
 }
 @end
 
-@implementation Highlight
+@implementation Highlight {
+    CALayer *_fill;
+}
 - (NSRect)plate {
     if (!_card) return NSInsetRect(self.bounds, 8, 0);
     return NSMakeRect(cardInset, 0, NSWidth(self.bounds) - cardInset * 2, cardHeight);
 }
-- (void)drawBackgroundInRect:(NSRect)dirty {
-    if (!_card) { [super drawBackgroundInRect:dirty]; return; }
-    [[NSColor.labelColor colorWithAlphaComponent:0.05] setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:[self plate] xRadius:10 yRadius:10] fill];
+// Rows fill layers and draw nothing. A drawn row keeps a bitmap of its whole width, and on a Retina
+// display Core Animation draws the taller ones on the GPU, which costs about 50 MB for a second.
+- (void)drawBackgroundInRect:(NSRect)dirty {}
+- (void)drawSelectionInRect:(NSRect)dirty {}
+- (void)fillPlate {
+    CGFloat strength = _card ? (self.selected ? 0.0975 : 0.05) : self.selected ? 0.10 : 0;
+    [self.effectiveAppearance performAsCurrentDrawingAppearance:^{
+        [CATransaction begin];
+        CATransaction.disableActions = YES;
+        self->_fill.backgroundColor = [NSColor.labelColor colorWithAlphaComponent:strength].CGColor;
+        [CATransaction commit];
+    }];
+}
+- (void)setSelected:(BOOL)selected {
+    [super setSelected:selected];
+    [self fillPlate];
+}
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    [self fillPlate];
 }
 - (void)enableHover {
     self.wantsLayer = YES;
+    _fill = [CALayer layer];
     _hover = [CALayer layer];
-    _hover.cornerRadius = 8;
-    [self.layer insertSublayer:_hover atIndex:0];
+    [self.layer insertSublayer:_fill atIndex:0];
+    [self.layer insertSublayer:_hover atIndex:1];
+    [self fillPlate];
 }
 - (void)layout {
     [super layout];
-    _hover.frame = [self plate];
-    _hover.cornerRadius = _card ? 10 : 8;
+    _fill.frame = _hover.frame = [self plate];
+    _fill.cornerRadius = _hover.cornerRadius = _card ? 10 : 8;
 }
 - (void)setHovering:(BOOL)value {
     if (_hovering == value) return;
     _hovering = value;
     shade(self, _hover, value ? 0.06 : 0);
-}
-- (void)drawSelectionInRect:(NSRect)dirty {
-    CGFloat radius = _card ? 10 : 8;
-    [[NSColor.labelColor colorWithAlphaComponent:_card ? 0.05 : 0.10] setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:[self plate] xRadius:radius yRadius:radius] fill];
 }
 @end
 
