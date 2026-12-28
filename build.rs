@@ -38,6 +38,17 @@ const MACOS_FRAMEWORKS: [&str; 10] = [
     "ServiceManagement",
 ];
 
+const WINDOWS_C_SOURCES: [&str; 8] = [
+    "native/windows/windows.c",
+    "native/windows/images.c",
+    "native/windows/drawing.c",
+    "native/windows/page.c",
+    "native/windows/motion.c",
+    "native/windows/management.c",
+    "native/windows/dialogs.c",
+    "native/windows/clipboard.c",
+];
+
 const WINDOWS_SOURCES: [&str; 6] = [
     "native/windows/canvas.cpp",
     "native/windows/form.cpp",
@@ -151,8 +162,7 @@ fn windows() {
         environment, "msvc",
         "the Windows code needs the MSVC build tools and the Windows SDK"
     );
-    build_windows("CC", cc::Build::new().file("native/windows/windows.c"))
-        .compile("bloodcast_native");
+    build_windows("CC", cc::Build::new().files(WINDOWS_C_SOURCES)).compile("bloodcast_native");
     build_windows(
         "CXX",
         cc::Build::new()
