@@ -78,6 +78,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential pkg-config libgtk-3-dev libx11-dev libglib2.0-bin
 
+      # the image's own LLVM is too old for its Visual Studio headers
+      - name: Use the Clang from Visual Studio
+        if: runner.os == 'Windows'
+        run: |
+          visual_studio=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' \
+            -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath)
+          echo "$visual_studio\\VC\\Tools\\Llvm\\x64\\bin" >> "$GITHUB_PATH"
+
       - name: Install Rust
         run: |
           rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt --no-self-update
