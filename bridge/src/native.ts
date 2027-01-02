@@ -161,13 +161,14 @@ const macApplications = Effect.fn("Native.macApplications")(function* (target: u
 
 export const getApplications = (target?: unknown) => mac ? macApplications(target, false) : Effect.succeed([]);
 
-// Asks Windows for the program and its name by the ending of a file or the scheme of an address.
+// Asks Windows for the program and its name by the ending of a file or the scheme of an address. 0x400 leaves out the
+// dialog that Windows opens for unknown files, and 0x1000 is for an address.
 const associationQuery = `$ErrorActionPreference = 'Stop'
   Add-Type -Namespace Cuebar -Name Shell -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int AssocQueryString(int flags, int kind, string association, string extra, System.Text.StringBuilder result, ref uint size);'
-  $kind = [Console]::In.ReadToEnd()
+  $flags, $kind = [Console]::In.ReadToEnd() -split '\\|'
   foreach ($field in 2, 4) {
     $size = [uint32]2048; $text = [Text.StringBuilder]::new(2048)
-    if ([Cuebar.Shell]::AssocQueryString(0x1000, $field, $kind, $null, $text, [ref]$size)) { exit }
+    if ([Cuebar.Shell]::AssocQueryString([int]$flags, $field, $kind, [NullString]::Value, $text, [ref]$size)) { exit }
     [Console]::WriteLine($text)
   }`;
 
@@ -195,7 +196,7 @@ export const getDefaultApplication = Effect.fn("Native.getDefaultApplication")(f
     if (mac) return (yield* macApplications(address ? value : file, true))[0];
     if (!windows) return yield* linuxApplication(file, address);
     const kind = address ? value.slice(0, value.indexOf(":")) : path.extname(file);
-    const [program, name] = kind ? (yield* powershell(associationQuery, kind, true))?.split(/\r?\n/) ?? [] : [];
+    const [program, name] = kind ? (yield* powershell(associationQuery, `${address ? 0x1400 : 0x400}|${kind}`, true))?.split(/\r?\n/) ?? [] : [];
     return program && name ? { name, localizedName: name, path: program } : undefined;
   }).pipe(Effect.catchTag("NativeError", () => Effect.succeed(undefined)));
   return found ?? (yield* fail("No application opens this by default."));

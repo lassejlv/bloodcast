@@ -106,6 +106,9 @@ test("the default application of a file is found", { ...limit, skip: process.pla
   run("opener", { args: { file } });
   const app = JSON.parse((await done()).message);
   assert.ok(app.name && fs.existsSync(app.path), JSON.stringify(app));
+  run("opener", { args: { file: "https://example.com/a?b=c" } });
+  const browser = JSON.parse((await done()).message);
+  assert.ok(browser.name && fs.existsSync(browser.path), JSON.stringify(browser));
   const odd = path.join(dir, "note.cuebar-unknown");
   fs.writeFileSync(odd, "hello");
   run("opener", { args: { file: odd } });
