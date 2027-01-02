@@ -6,6 +6,8 @@
 static JsonParser *parser;
 static JsonObject *view;
 static GBytes *view_data;
+// The detail of the row selected since the page was described.
+static JsonNode *newer_detail;
 
 static JsonArray *items(void) { return array_member(view, "items"); }
 
@@ -17,12 +19,28 @@ void bc_view(const uint8_t *data, size_t len) {
     g_clear_pointer(&view_data, g_bytes_unref);
     view_data = g_steal_pointer(&next);
     view = NULL;
+    g_clear_pointer(&newer_detail, json_node_unref);
     g_clear_object(&parser);
     if (!len) return;
     parser = json_parser_new_immutable();
     if (!json_parser_load_from_data(parser, (const char *)data, (gssize)len, NULL)) return;
     JsonNode *root = json_parser_get_root(parser);
     if (root && JSON_NODE_HOLDS_OBJECT(root)) view = json_node_get_object(root);
+}
+
+// Whether the list has a panel with the details of the selected row beside it.
+gboolean extension_split(void) { return view_is("list") && array_size(items()) && flag_member(view, "split"); }
+
+static void show_panel(void) { show_detail(newer_detail ? json_node_get_object(newer_detail) : object_member(view, "detail"), TRUE); }
+
+void bc_detail(const uint8_t *data, size_t len) {
+    g_autoptr(JsonParser) next = json_parser_new();
+    if (!extension_split() || !json_parser_load_from_data(next, (const char *)data, (gssize)len, NULL)) return;
+    JsonNode *root = json_parser_get_root(next);
+    if (!root || !JSON_NODE_HOLDS_OBJECT(root)) return;
+    g_clear_pointer(&newer_detail, json_node_unref);
+    newer_detail = json_node_copy(root);
+    if (gtk_widget_get_visible(pane)) show_panel();
 }
 
 // Actions of whatever the action menu and shortcuts apply to.
@@ -73,6 +91,20 @@ static GtkWidget *accessory(JsonObject *entry, gboolean tag) {
 
 GtkWidget *chip(JsonObject *tag) { return accessory(tag, TRUE); }
 
+static int text_width(const char *text) {
+    int width;
+    g_autoptr(PangoLayout) layout = gtk_widget_create_pango_layout(window, text);
+    pango_layout_get_pixel_size(layout, &width, NULL);
+    return width;
+}
+
+int accessory_width(JsonObject *entry, gboolean tag) {
+    const char *text = text_member(entry, "text");
+    int width = *text ? text_width(text) : 0;
+    if (object_member(entry, "image")) width += (tag ? 14 : 16) + (*text ? 4 : 0);
+    return width + (tag ? 14 : 0);
+}
+
 gboolean extension_row(GtkWidget *row, uint32_t index) {
     JsonObject *item = view_is("list") ? object_at(items(), index) : NULL;
     if (!item) return FALSE;
@@ -85,12 +117,19 @@ gboolean extension_row(GtkWidget *row, uint32_t index) {
     GtkWidget *title = label(text_member(item, "title"), "name");
     if (*tooltip) gtk_widget_set_tooltip_text(title, tooltip);
     pack(box, title, FALSE);
-    if (*subtitle) pack(box, label(subtitle, "muted"), FALSE);
     GtkWidget *trailing = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    for (unsigned int i = 0; i < array_size(accessories); i++) {
+    // The last ones matter most. What doesn't fit next to the title is left out.
+    int width = (extension_split() ? SPLIT_WIDTH : WIDTH) - 32, left = (image ? 32 : 0) + 12, wanted = text_width(text_member(item, "title"));
+    int room = width - left - MIN(wanted, width * 45 / 100), spare = width - left - wanted;
+    for (unsigned int i = array_size(accessories); i-- > 0;) {
         JsonObject *entry = object_at(accessories, i);
-        pack(trailing, accessory(entry, flag_member(entry, "tag")), FALSE);
+        gboolean tag = flag_member(entry, "tag");
+        if ((room -= accessory_width(entry, tag)) < 0) break;
+        room -= 10;
+        spare -= accessory_width(entry, tag) + 10;
+        gtk_box_pack_end(GTK_BOX(trailing), accessory(entry, tag), FALSE, FALSE, 0);
     }
+    if (*subtitle && spare > 24) pack(box, label(subtitle, "muted"), FALSE);
     gtk_box_pack_end(GTK_BOX(box), trailing, FALSE, FALSE, 0);
     return TRUE;
 }
@@ -251,13 +290,15 @@ GtkWidget *menu_item(const char *title, uint32_t index, gboolean filter) {
 gboolean extension_page(gboolean waiting) {
     gboolean detail = !waiting && view_is("detail"), rows = view_is("list") || view_is("grid");
     gboolean blank = !waiting && rows && !array_size(items()) && !flag_member(view, "loading");
-    if (detail) show_detail(object_member(view, "detail"), WIDTH);
+    gboolean split = !waiting && extension_split();
+    if (detail) show_detail(object_member(view, "detail"), FALSE);
+    else if (split) show_panel();
     else clear_detail();
     if (blank) show_empty(object_member(view, "empty"));
     gboolean fields = !waiting && view_is("form");
     if (fields) show_form(array_member(view, "fields"), text_member(view, "page"));
     else hide_form();
-    gtk_widget_set_visible(pane, detail);
+    gtk_widget_set_visible(pane, detail || split);
     gtk_widget_set_visible(empty, blank);
     // A page of text and a form have nothing to search, so their title stands where the search field is.
     gboolean titled = gtk_widget_get_visible(page_title), title = detail || fields;

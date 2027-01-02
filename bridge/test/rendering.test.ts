@@ -100,6 +100,8 @@ test("split lists send the selected detail, report selection and load more pages
     }`);
   const first = await list.run();
   assert.equal(first.view.split, true);
+  // The detail is already next to the list, so there is nothing to open.
+  assert.deepEqual(first.items[0].actions, []);
   assert.deepEqual(first.view.detail.markdown, [["h1", {}, "Row 0"]]);
   assert.deepEqual(first.view.detail.metadata, [{ type: "tags", title: "Kind", tags: [{ text: "A", color: [0, 255, 0, 255] }] }]);
   assert.equal((await list.next()).title, "row-0");

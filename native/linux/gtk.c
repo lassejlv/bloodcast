@@ -237,6 +237,9 @@ static gboolean key_press(GtkWidget *widget, GdkEventKey *event, gpointer data) 
             return TRUE;
         }
     }
+    // Text selected beside a list has the keyboard until something is typed.
+    if (GTK_IS_LABEL(gtk_window_get_focus(GTK_WINDOW(window))) && gtk_widget_get_visible(search) && !ctrl && gdk_keyval_to_unicode(event->keyval) >= ' ')
+        gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
     uint32_t code;
     switch (gdk_keyval_to_lower(event->keyval)) {
         case GDK_KEY_Left: case GDK_KEY_Right:
@@ -534,11 +537,6 @@ void bc_sign_in(const uint8_t *url, size_t len, const uint8_t *scheme, size_t sc
     (void)len;
     (void)scheme;
     (void)scheme_len;
-}
-
-void bc_detail(const uint8_t *data, size_t len) {
-    (void)data;
-    (void)len;
 }
 
 void bc_show(uint32_t visible) {

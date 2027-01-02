@@ -214,7 +214,7 @@ function rows(screen: Screen, assets: string, markup: Markup, navigation: Naviga
     const search = [title, subtitle, ...(item.keywords ?? [])].join(" ").toLowerCase();
     if (filter && !terms.every((term) => search.includes(term))) continue;
     const actions = actionsFor(node).concat(globalActions);
-    if (item.detail && !(props.isShowingDetail && process.platform !== "linux")) {
+    if (item.detail && !props.isShowingDetail) {
       actions.push({ props: { title: "Show Details", onAction: () => navigation.push(item.detail) } });
     }
     if (section !== current || !sections.length) {

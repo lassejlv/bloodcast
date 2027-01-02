@@ -35,7 +35,7 @@ void activate(GtkListBox *box, GtkListBoxRow *row, gpointer data) {
 void select_result(GtkListBox *box, GtkListBoxRow *row, gpointer data) {
     (void)box;
     (void)data;
-    if (layout == 2 && row && !updating) {
+    if ((layout == 2 || extension_split()) && row && !updating) {
         enqueue(14 | (row_index(row) << 8));
         gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
     }
@@ -345,9 +345,10 @@ void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t
         place_toast();
     }
     gboolean split = has_preview && !dlen && gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), 0);
-    gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(list), layout != 2);
-    gtk_box_set_child_packing(GTK_BOX(content), results, !split, TRUE, 0, GTK_PACK_START);
-    gtk_widget_set_size_request(results, split ? WIDTH * 42 / 100 : -1, -1);
+    gboolean panel = extension_split();
+    gtk_list_box_set_activate_on_single_click(GTK_LIST_BOX(list), layout != 2 && !panel);
+    gtk_box_set_child_packing(GTK_BOX(content), results, !split && !panel, TRUE, 0, GTK_PACK_START);
+    gtk_widget_set_size_request(results, panel ? SPLIT_WIDTH : split ? WIDTH * 42 / 100 : -1, -1);
     GtkStyleContext *pane = gtk_widget_get_style_context(preview_box);
     if (split) gtk_style_context_add_class(pane, "preview");
     else gtk_style_context_remove_class(pane, "preview");

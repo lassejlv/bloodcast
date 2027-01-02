@@ -8,7 +8,7 @@
 #include <gdk/gdkx.h>
 #endif
 
-enum { WIDTH = 704, HEIGHT = 470, COMPACT_HEIGHT = 50, TOAST_GAP = 12, TOAST_CHARS = 60, NOTE_LIMIT = 1048576, RICH_LIMIT = 4194304, TILE_GAP = 10, TILE_EDGE = 17 };
+enum { WIDTH = 704, HEIGHT = 470, COMPACT_HEIGHT = 50, TOAST_GAP = 12, TOAST_CHARS = 60, NOTE_LIMIT = 1048576, RICH_LIMIT = 4194304, TILE_GAP = 10, TILE_EDGE = 17, SPLIT_WIDTH = 300 };
 
 #define LINK_COLOR (light_theme ? "#005fb8" : "#6eb2ff")
 
@@ -91,6 +91,8 @@ gboolean extension_page(gboolean waiting);
 gboolean extension_scroll(const GdkEventKey *event);
 void color_label(GtkWidget *widget, const GdkRGBA *color);
 GtkWidget *chip(JsonObject *tag);
+int accessory_width(JsonObject *entry, gboolean tag);
+gboolean extension_split(void);
 
 // markdown.c
 GtkWidget *wrapped(const char *markup, const char *class);
@@ -107,7 +109,7 @@ void focus_form(void);
 // detail.c
 extern GtkWidget *pane, *empty;
 void build_detail(void);
-void show_detail(JsonObject *detail, int width);
+void show_detail(JsonObject *detail, gboolean split);
 void clear_detail(void);
 void show_empty(JsonObject *about);
 gboolean scroll_detail(const GdkEventKey *event);
