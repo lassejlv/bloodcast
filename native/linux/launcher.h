@@ -15,7 +15,7 @@ enum { WIDTH = 704, HEIGHT = 470, COMPACT_HEIGHT = 50, TOAST_GAP = 12, TOAST_CHA
 // gtk.c
 extern GtkWidget *window, *entry, *hint, *search, *page_title, *back_button, *filter_button, *filter_label;
 extern GtkWidget *store_mark;
-extern GtkWidget *list, *results, *detail, *reader, *status_label, *primary, *action_label, *actions, *menu;
+extern GtkWidget *list, *results, *detail, *reader, *status_label, *primary, *submit_key, *action_label, *actions, *menu;
 extern GtkWidget *content, *footer, *preview_box, *preview_title, *preview_meta, *thumbnail;
 extern GtkWidget *grid, *grid_scroll, *skeleton;
 extern GtkWidget *settings, *editor, *welcome;
@@ -95,6 +95,14 @@ GtkWidget *chip(JsonObject *tag);
 // markdown.c
 GtkWidget *wrapped(const char *markup, const char *class);
 GtkWidget *markdown(JsonArray *nodes, int width);
+
+// form.c
+extern GtkWidget *form;
+void build_form(void);
+void show_form(JsonArray *fields, const char *page);
+void hide_form(void);
+gboolean form_visible(void);
+void focus_form(void);
 
 // detail.c
 extern GtkWidget *pane, *empty;

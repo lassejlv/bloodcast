@@ -371,6 +371,158 @@ static void empty_page(void) {
     g_assert_true(gtk_widget_get_mapped(entry) && !gtk_widget_get_mapped(detail));
 }
 
+static const char form_fields[] = "{\"kind\":\"form\",\"page\":\"%s\",\"actions\":[{\"title\":\"Save\"},{\"title\":\"Reset\",\"shortcut\":{\"key\":\"e\",\"modifiers\":[\"cmd\"]}}],\"fields\":["
+    "{\"kind\":\"description\",\"text\":\"Hello\"},"
+    "{\"kind\":\"text\",\"id\":\"name\",\"title\":\"Name\",\"placeholder\":\"Short\",\"info\":\"Shown in lists\"%s},"
+    "{\"kind\":\"area\",\"id\":\"body\",\"title\":\"Body\",\"value\":\"First\\nSecond\"},"
+    "{\"kind\":\"password\",\"id\":\"pin\",\"title\":\"PIN\",\"filled\":false},"
+    "{\"kind\":\"check\",\"id\":\"urgent\",\"label\":\"Urgent\",\"value\":true},"
+    "{\"kind\":\"tags\",\"id\":\"labels\",\"value\":[\"b\"],\"options\":[{\"title\":\"Bug\",\"value\":\"b\"},{\"title\":\"Design\",\"value\":\"d\"}]},"
+    "{\"kind\":\"date\",\"id\":\"due\",\"type\":\"date\",\"value\":\"2026-12-26T12:00:00.000Z\"},"
+    "{\"kind\":\"files\",\"id\":\"files\",\"value\":[\"/tmp/one.txt\",\"/tmp/two.txt\"],\"files\":true,\"multiple\":true}%s]}";
+
+static void draw_form(const char *page, const char *name, const char *more) {
+    g_autofree char *view = g_strdup_printf(form_fields, page, name, more);
+    draw_text_page(view, "About: Hello");
+}
+
+typedef struct {
+    GType type;
+    guint skip;
+    GtkWidget *found;
+} Search;
+
+static void find_type(GtkWidget *widget, gpointer data) {
+    Search *wanted = data;
+    if (G_TYPE_CHECK_INSTANCE_TYPE(widget, wanted->type) && !wanted->found && !wanted->skip--) wanted->found = widget;
+    else if (GTK_IS_CONTAINER(widget)) gtk_container_forall(GTK_CONTAINER(widget), find_type, data);
+}
+
+static GtkWidget *control_of(GType type, guint index) {
+    Search wanted = {type, index, NULL};
+    find_type(form, &wanted);
+    g_assert_nonnull(wanted.found);
+    return wanted.found;
+}
+
+// What the form told the extension since the last time.
+static char *told(void) {
+    GString *all = g_string_new(NULL);
+    for (uint32_t event; (event = bc_poll(1, typed, sizeof typed));) {
+        g_assert_cmpuint(event & 0xff, ==, 47);
+        g_string_append_len(all, (const char *)typed, event >> 8);
+        g_string_append_c(all, '\n');
+    }
+    return g_string_free(all, FALSE);
+}
+
+static void form_controls(void) {
+    draw_form("a", ",\"error\":\"A name is required\"", "");
+    g_assert_true(gtk_widget_get_mapped(form) && !gtk_widget_get_mapped(detail) && !gtk_widget_get_mapped(entry));
+    labelled(form, "Hello");
+    GtkWidget *name = control_of(GTK_TYPE_ENTRY, 0), *pin = control_of(GTK_TYPE_ENTRY, 1);
+    g_assert_cmpstr(gtk_entry_get_placeholder_text(GTK_ENTRY(name)), ==, "Short");
+    g_assert_true(gtk_entry_get_visibility(GTK_ENTRY(name)) && !gtk_entry_get_visibility(GTK_ENTRY(pin)));
+    g_assert_true(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(control_of(GTK_TYPE_CHECK_BUTTON, 0))));
+    g_assert_cmpint(gtk_text_buffer_get_line_count(gtk_text_view_get_buffer(GTK_TEXT_VIEW(control_of(GTK_TYPE_TEXT_VIEW, 0)))), ==, 2);
+    labelled(form, "Bug");
+    labelled(form, "one.txt, two.txt");
+    // The problem is right under its field, and the hint is back once it is solved.
+    GtkWidget *wrong = labelled(form, "A name is required");
+    int y = 0;
+    gtk_widget_translate_coordinates(wrong, name, 0, 0, NULL, &y);
+    g_assert_cmpint(y, >=, gtk_widget_get_allocated_height(name));
+    g_assert_cmpint(y, <, gtk_widget_get_allocated_height(name) + 12);
+    g_assert_true(has_class(wrong, "wrong") && has_class(name, "wrong"));
+    draw_form("a", "", "");
+    g_assert_true(control_of(GTK_TYPE_ENTRY, 0) == name && !has_class(name, "wrong"));
+    g_assert_true(gtk_widget_get_mapped(labelled(form, "Shown in lists")));
+}
+
+static void form_typing(void) {
+    draw("", 1, NULL);
+    draw_form("a", "", "");
+    g_free(told());
+    GtkWidget *name = control_of(GTK_TYPE_ENTRY, 0);
+    gtk_entry_set_text(GTK_ENTRY(name), "L");
+    gtk_entry_set_text(GTK_ENTRY(name), "La\"");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(control_of(GTK_TYPE_CHECK_BUTTON, 0)), FALSE);
+    g_autofree char *sent = told();
+    g_assert_cmpstr(sent, ==,
+        "{\"op\":\"field\",\"id\":\"name\",\"event\":\"change\",\"value\":\"L\",\"revision\":1}\n"
+        "{\"op\":\"field\",\"id\":\"name\",\"event\":\"change\",\"value\":\"La\\\"\",\"revision\":2}\n"
+        "{\"op\":\"field\",\"id\":\"urgent\",\"event\":\"change\",\"value\":false,\"revision\":1}\n");
+    // An answer to older typing doesn't take back what came after it, also when the form is built again.
+    draw_form("a", ",\"value\":\"L\",\"revision\":1", "");
+    g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(name)), ==, "La\"");
+    gtk_entry_set_text(GTK_ENTRY(control_of(GTK_TYPE_ENTRY, 1)), "1234");
+    gtk_widget_grab_focus(name);
+    gtk_editable_set_position(GTK_EDITABLE(name), 1);
+    draw_form("a", ",\"value\":\"L\",\"revision\":1", ",{\"kind\":\"text\",\"id\":\"more\",\"title\":\"More\"}");
+    name = control_of(GTK_TYPE_ENTRY, 0);
+    g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(name)), ==, "La\"");
+    g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(control_of(GTK_TYPE_ENTRY, 1))), ==, "1234");
+    g_assert_true(gtk_window_get_focus(GTK_WINDOW(window)) == name);
+    g_assert_cmpint(gtk_editable_get_position(GTK_EDITABLE(name)), ==, 1);
+    // The extension has the last word once it knows of everything.
+    draw_form("a", ",\"value\":\"Lasse\",\"revision\":2", ",{\"kind\":\"text\",\"id\":\"more\",\"title\":\"More\"}");
+    g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(name)), ==, "Lasse");
+    // Another form with the same fields starts over.
+    draw_form("b", ",\"value\":\"New\"", "");
+    g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(control_of(GTK_TYPE_ENTRY, 0))), ==, "New");
+    g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(control_of(GTK_TYPE_ENTRY, 1))), ==, "");
+}
+
+static void form_keys(void) {
+    draw_form("c", "", "");
+    g_free(told());
+    gtk_widget_grab_focus(control_of(GTK_TYPE_ENTRY, 0));
+    g_free(told());
+    g_assert_cmphex(press(GDK_KEY_Return, GDK_CONTROL_MASK), ==, 4);
+    g_assert_cmphex(press(GDK_KEY_e, GDK_CONTROL_MASK), ==, 13 | 1 << 8);
+    g_assert_cmphex(press(GDK_KEY_k, GDK_CONTROL_MASK), ==, 6);
+    g_assert_cmphex(press(GDK_KEY_Escape, 0), ==, 5);
+    g_assert_cmphex(press(GDK_KEY_a, 0) & 0xff, ==, 47);
+    g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(control_of(GTK_TYPE_ENTRY, 0))), ==, "a");
+    gtk_widget_grab_focus(control_of(GTK_TYPE_ENTRY, 0));
+    press(GDK_KEY_Tab, 0);
+    g_assert_true(GTK_IS_TEXT_VIEW(gtk_window_get_focus(GTK_WINDOW(window))));
+    bc_action(0, TEXT("Save"), 0);
+    g_autoptr(GString) text = g_string_new(NULL);
+    find_shortcut(menu, text);
+    g_assert_cmpstr(text->str, ==, "Save=<Primary>Return;");
+    gtk_widget_destroy(menu);
+    draw("", 1, NULL);
+    arrange();
+    g_assert_true(!gtk_widget_get_mapped(form) && gtk_widget_get_mapped(entry));
+}
+
+static void form_choices(void) {
+    draw_form("d", "", "");
+    g_free(told());
+    GtkWidget *button = control_of(GTK_TYPE_MENU_BUTTON, 0), *popover = GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(button)));
+    Search wanted = {GTK_TYPE_LIST_BOX, 0, NULL};
+    find_type(popover, &wanted);
+    g_signal_emit_by_name(wanted.found, "row-activated", gtk_list_box_get_row_at_index(GTK_LIST_BOX(wanted.found), 1));
+    g_autofree char *both = told();
+    g_assert_nonnull(strstr(both, "\"value\":[\"b\",\"d\"]"));
+    labelled(button, "Bug, Design");
+    g_signal_emit_by_name(wanted.found, "row-activated", gtk_list_box_get_row_at_index(GTK_LIST_BOX(wanted.found), 0));
+    g_autofree char *one = told();
+    g_assert_nonnull(strstr(one, "\"value\":[\"d\"]"));
+    labelled(button, "Design");
+
+    GtkWidget *due = control_of(GTK_TYPE_MENU_BUTTON, 1);
+    Search calendar = {GTK_TYPE_CALENDAR, 0, NULL};
+    find_type(GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(due))), &calendar);
+    gtk_calendar_select_month(GTK_CALENDAR(calendar.found), 11, 2026);
+    gtk_calendar_select_day(GTK_CALENDAR(calendar.found), 24);
+    g_autofree char *day = told();
+    g_autoptr(GDateTime) local = g_date_time_new_local(2026, 12, 24, 0, 0, 0), utc = g_date_time_to_utc(local);
+    g_autofree char *expected = g_date_time_format(utc, "\"value\":\"%Y-%m-%dT%H:%M:%S.000Z\"");
+    g_assert_nonnull(strstr(day, expected));
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     // Without a desktop session there is no accessibility bus, and its warning would end the run.
@@ -387,6 +539,10 @@ int main(int argc, char **argv) {
     g_test_add_func("/extension/picture-size", picture_size);
     g_test_add_func("/extension/place-in-page", place_in_page);
     g_test_add_func("/extension/empty-page", empty_page);
+    g_test_add_func("/extension/form-controls", form_controls);
+    g_test_add_func("/extension/form-typing", form_typing);
+    g_test_add_func("/extension/form-keys", form_keys);
+    g_test_add_func("/extension/form-choices", form_choices);
     int failed = g_test_run();
     bc_close();
     return failed;

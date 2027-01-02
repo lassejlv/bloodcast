@@ -140,6 +140,21 @@ test("form fields keep their revision, validate and submit native values", { tim
   assert.doesNotMatch(JSON.stringify(await field("pin", "change", "typed-secret")), /typed-secret/);
 });
 
+test("a form keeps its key while it changes, and another form gets its own", { timeout: 6000 }, async (t) => {
+  const form = command(t, `
+    import { Form, ActionPanel, Action } from "@raycast/api";
+    const fields = <Form.TextField id="name" title="Name"/>;
+    export default function Command() {
+      return <Form actions={<ActionPanel><Action.Push title="Next" target={<Form>{fields}</Form>}/></ActionPanel>}>{fields}</Form>;
+    }`);
+  const { page } = (await form.run()).view;
+  assert.ok(page);
+  assert.equal((await form.send({ op: "field", id: "name", event: "change", value: "Lasse", revision: 1 })).view.page, page);
+  const next = (await form.send({ op: "submit", action: 0 })).view;
+  assert.equal(next.kind, "form");
+  assert.notEqual(next.page, page);
+});
+
 test("sizes after an embedded picture stay out of its data", () => {
   const { markdown } = createMarkup("/", "dark");
   for (const gap of ["", " ", "  "]) {

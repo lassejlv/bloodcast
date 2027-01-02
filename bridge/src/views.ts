@@ -127,6 +127,8 @@ interface View {
   readonly loading: boolean;
   actions: ReadonlyArray<object>;
   fields?: ReadonlyArray<object>;
+  /** Tells an update of a form from another form. */
+  page?: string;
   detail?: object | undefined;
   items?: object[];
   sections?: object[];
@@ -184,6 +186,7 @@ function rows(screen: Screen, assets: string, markup: Markup, navigation: Naviga
     const detail = formRows(root, globalActions.map(({ props }) => props),
       (id, title, subtitle, icon, actions) => add(id, title, subtitle, icon, actions.map((props) => ({ props }))), navigation);
     view.fields = formView(root, markup, screen.revisions);
+    view.page = pageKey({ number: screen.number });
     return { items, rows, detail, view, title, form: true, placeholder: text(props.navigationTitle) || "Select a field to edit" };
   }
   if (root.type === "detail") {
