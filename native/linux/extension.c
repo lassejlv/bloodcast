@@ -185,6 +185,12 @@ static gboolean presses(GdkEventKey *event, guint key, GdkModifierType wanted) {
     return FALSE;
 }
 
+static gboolean text_selected(void) {
+    GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(window));
+    return GTK_IS_LABEL(focus) ? gtk_label_get_selection_bounds(GTK_LABEL(focus), NULL, NULL)
+                               : gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), NULL, NULL);
+}
+
 // Runs the action whose shortcut was pressed. The keys that edit the search text and open the menu stay as they are.
 gboolean extension_shortcut(GdkEventKey *event) {
     if (!view || view_is("form")) return FALSE;
@@ -192,8 +198,7 @@ gboolean extension_shortcut(GdkEventKey *event) {
     guint letter = gdk_keyval_to_lower(event->keyval);
     if (!(held & ~GDK_SHIFT_MASK)) return FALSE;
     if (held == GDK_CONTROL_MASK && (letter == GDK_KEY_k || letter == GDK_KEY_w || letter == GDK_KEY_v || letter == GDK_KEY_a || letter == GDK_KEY_z)) return FALSE;
-    if (held == GDK_CONTROL_MASK && (letter == GDK_KEY_c || letter == GDK_KEY_x) &&
-        gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), NULL, NULL)) return FALSE;
+    if (held == GDK_CONTROL_MASK && (letter == GDK_KEY_c || letter == GDK_KEY_x) && text_selected()) return FALSE;
     JsonArray *actions = page_actions();
     for (unsigned int i = 0; i < array_size(actions); i++) {
         JsonObject *shortcut = object_member(object_at(actions, i), "shortcut");
