@@ -72,7 +72,7 @@ On macOS, extensions and Apple Intelligence need two helpers next to the program
 
 ```sh
 cargo build
-bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile target/debug/Bridge
+bun compile --trim --aot-allow-code-from-disk bridge/bridge.ts --outfile target/debug/Bridge
 swiftc -target arm64-apple-macos26.0 -parse-as-library -O native/macos/Assistant.swift -o target/debug/Assistant
 ```
 
@@ -83,10 +83,10 @@ cargo fmt --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
-(cd bridge && bun test)
+(cd bridge && bun run typecheck && bun test)
 ```
 
-On Windows, set `BRIDGE_CLIPBOARD=1` to include the bridge tests that replace your clipboard.
+On Windows, set `BRIDGE_CLIPBOARD=1` to include the bridge tests that replace your clipboard. `BRIDGE_KEYRING=1` includes the one that saves and removes test entries in your system keyring. Set `BRIDGE` to a compiled bridge to run the tests against that instead of the source, which is worth doing after a change to the bridge: the compiled one has no JIT.
 
 Every pull request and every push to `main` runs all of this on Linux, Windows and macOS, along with a release build and the native Mac tests, in the [checks workflow](../.github/workflows/checks.yml). A change that only touches `docs/` or Markdown files skips the three builds. **Checks passed** sums up the result, so it's the one check to require.
 
@@ -126,7 +126,7 @@ Start at [src/main.rs](../src/main.rs). [AGENTS.md](../AGENTS.md) has a longer m
 | [src/features](../src/features) | Answers, AI, emoji, windows and system commands, and what people save: clipboard, notes and snippets |
 | [src/extensions](../src/extensions) | Extensions and the Store |
 | [native](../native) | AppKit, GTK and Win32 |
-| [bridge](../bridge) | Runs extensions on Bun, with its own tests |
+| [bridge](../bridge) | Runs extensions on Bun, in TypeScript and [Effect](https://effect.website), with its own tests |
 | [scripts/macos](../scripts/macos) | Building, signing and notarizing the Mac app |
 
 The Rust code keeps all the state. The native code draws it and sends input back. The bridge only starts when something needs it, like an extension, the Store, Ollama, cloud AI or encrypted history, and stops after 20 idle seconds.

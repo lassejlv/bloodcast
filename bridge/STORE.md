@@ -4,7 +4,7 @@ This is a curated local collection, not a proxy for the Raycast Store. It contai
 
 ## Host integration
 
-`require("./src/store.cjs").store(extensionsRoot, request)` is synchronous. Pass a dedicated extensions directory, separate from both the application bundle and the state directory. Confirm changes in the native app **before** calling `install` or `uninstall`. Refresh the command list after a successful change.
+`store(extensionsRoot, request)` in `src/store.ts` is an Effect that never waits, so it also runs with `Effect.runSync`. Pass a dedicated extensions directory, separate from both the application bundle and the state directory. Confirm changes in the native app **before** calling `install` or `uninstall`. Refresh the command list after a successful change.
 
 ```jsonl
 {"op":"store"}
@@ -49,6 +49,6 @@ The review covered the distributed command sources and their transitive local im
 
 ## Integrity and checks
 
-`store/checksums.json` is the allowlist of reviewed slugs and SHA-256 digests for every distributed file. Ship `src/store.cjs` and the complete `store/` tree unchanged, preserving filenames, line endings and bytes. Only update the allowlist after reviewing the corresponding source, assets, metadata and notices. It verifies the payload against the trusted application bundle, not against external signatures. The receipt binds a local installation to its folder, revision and filesystem identity. Restored backups or copies may require manual removal. Use a user-owned directory and one writer; this does not defend against another process with the same privileges racing filesystem operations or replacing the application itself.
+`store/checksums.json` is the allowlist of reviewed slugs and SHA-256 digests for every distributed file. Ship `src/store.ts` and the complete `store/` tree unchanged, preserving filenames, line endings and bytes. Only update the allowlist after reviewing the corresponding source, assets, metadata and notices. It verifies the payload against the trusted application bundle, not against external signatures. The receipt binds a local installation to its folder, revision and filesystem identity. Restored backups or copies may require manual removal. Use a user-owned directory and one writer; this does not defend against another process with the same privileges racing filesystem operations or replacing the application itself.
 
-Run `bun test` from `bridge/`. `test/store.test.cjs` checks catalog integrity, lifecycle, conflicts, symlinks and edited bundles. On Linux and macOS, that suite and `test/catalog.test.cjs` exercise all 25 commands through the NDJSON host with temporary installations and clipboard executables. For an additional native X11 check, point the existing `test/upstream.cjs` smoke test at a disposable extensions root containing installed `base64`, `http-status-codes` and `uuid-generator`, as described in the bridge README.
+Run `bun test` from `bridge/`. `test/store.test.ts` checks catalog integrity, lifecycle, conflicts, symlinks and edited bundles. On Linux and macOS, that suite and `test/catalog.test.ts` exercise all 25 commands through the NDJSON host with temporary installations and clipboard executables. For an additional native X11 check, point the existing `test/upstream.ts` smoke test at a disposable extensions root containing installed `base64`, `http-status-codes` and `uuid-generator`, as described in the bridge README.

@@ -67,7 +67,7 @@ jobs:
           cargo clippy --locked --all-targets --all-features -- -D warnings
           cargo test --locked
           bun install --cwd bridge --frozen-lockfile --ignore-scripts
-          (cd bridge && bun test)
+          (cd bridge && bun run typecheck && bun test)
 
       - name: Import signing credentials
         env:

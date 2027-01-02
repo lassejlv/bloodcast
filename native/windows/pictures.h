@@ -16,7 +16,7 @@ Rgba colorOf(COLORREF rgb, float alpha = 1);
 // Reads a color the bridge sent, either a theme name or four numbers.
 bool colorFrom(const Json &value, Rgba *out);
 
-// A picture as an extension describes it. See `image` in bridge/src/markup.cjs.
+// A picture as an extension describes it. See `image` in bridge/src/markup.ts.
 struct Source {
     enum Kind { None, Symbol, Text, File, Address, Icon, Fill } kind = None;
     enum Mask { Square, Circle, Rounded } mask = Square;

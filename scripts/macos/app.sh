@@ -14,7 +14,7 @@ cp -R data "$bin/"
 cp bridge/runtime.sh "$bin/bridge/"
 cp -R bridge/store "$bin/bridge/"
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
-bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile "$app/Contents/MacOS/Bridge"
+bun compile --trim --aot-allow-code-from-disk bridge/bridge.ts --outfile "$app/Contents/MacOS/Bridge"
 codesign --force --sign - "$app/Contents/MacOS/Bridge"
 cp native/macos/Info.plist "$app/Contents/Info.plist"
 if [ -n "${CUEBAR_VERSION:-}" ]; then

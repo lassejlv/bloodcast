@@ -5,14 +5,14 @@ Bun 1.5+ sidecar for discovering and running trusted Raycast extensions. The lau
 ```sh
 # From the directory containing bridge/
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
-(cd bridge && bun test)
-bun bridge/bridge.cjs "$HOME/.cuebar/extensions" "$HOME/.cuebar/state"
+(cd bridge && bun run typecheck && bun test)
+bun bridge/bridge.ts "$HOME/.cuebar/extensions" "$HOME/.cuebar/state"
 ```
 
 The Mac app compiles the bridge ahead of time:
 
 ```sh
-bun compile --trim --aot-allow-code-from-disk bridge/bridge.cjs --outfile Bridge
+bun compile --trim --aot-allow-code-from-disk bridge/bridge.ts --outfile Bridge
 (cd bridge && BRIDGE="$PWD/../Bridge" bun test)
 ```
 
@@ -104,10 +104,10 @@ Commands without a page run next to the open one, one process per command. `refr
 
 ## Checks with public extensions
 
-`bun test` uses disposable local fixtures, not external services. `test/upstream.cjs` is a separate opt-in Linux smoke test. It was exercised against reviewed files from [raycast/extensions at 5a645249](https://github.com/raycast/extensions/tree/5a64524918e1af26a582bb33d608cf535dd84329/extensions): `http-status-codes/index` search and copy, `base64/encode` and `base64/index` live conversion, `uuid-generator/generate` and `uuid-generator/viewHistory` persistence and copy.
+`bun test` uses disposable local fixtures, not external services. `test/upstream.ts` is a separate opt-in Linux smoke test. It was exercised against reviewed files from [raycast/extensions at 5a645249](https://github.com/raycast/extensions/tree/5a64524918e1af26a582bb33d608cf535dd84329/extensions): `http-status-codes/index` search and copy, `base64/encode` and `base64/index` live conversion, `uuid-generator/generate` and `uuid-generator/viewHistory` persistence and copy.
 
 To reproduce, prepare those three extension folders at that revision with their lockfile dependencies as above. Run from `bridge/` with `xclip`, `xauth` and Xvfb installed. Use the isolated display; this test intentionally changes its clipboard.
 
 ```sh
-BRIDGE_UPSTREAM=/absolute/path/to/extensions xvfb-run -a bun test ./test/upstream.cjs
+BRIDGE_UPSTREAM=/absolute/path/to/extensions xvfb-run -a bun test ./test/upstream.ts
 ```

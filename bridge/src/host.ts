@@ -63,6 +63,8 @@ interface Question {
   fiber?: Fiber.Fiber<unknown, unknown>;
 }
 
+const stopped = { error: "Extension process stopped unexpectedly.", done: true };
+
 const reply = (response: object) => Effect.sync(() => { process.stdout.write(`${JSON.stringify(response)}\n`); });
 
 /** Answers with something else when a step fails in any way, except when it's stopped. */
@@ -71,7 +73,7 @@ const orReply = (response: object) => <A, E, R>(step: Effect.Effect<A, E, R>) =>
 
 const interrupt = ({ fiber }: { readonly fiber?: Fiber.Fiber<unknown, unknown> }) => Effect.sync(() => { fiber?.interruptUnsafe(); });
 
-const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root: string, state: string, bundled: string | undefined) {
+const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, root: string, state: string, bundled: string | undefined) {
   const files = yield* Files;
   const releases = yield* Releases;
   const workers = yield* Workers;
@@ -158,7 +160,7 @@ const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root
   });
 
   /** Opens the page of a command, which ends the one on screen. */
-  const run: (target: Target) => Effect.Effect<void, unknown, HostServices> = Effect.fn("Host.open")(function* (target) {
+  const run: (target: Target) => Effect.Effect<void, unknown, HostServices> = Effect.fn("Host.run")(function* (target) {
     yield* stop;
     const command = (yield* catalog(root)).get(target.id);
     if (!command) return yield* reply({ error: "Command not found.", done: true });
@@ -171,8 +173,13 @@ const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root
     }
     const session: Session = { pending: true };
     page = session;
+    const lost = Effect.suspend(() => {
+      if (session !== page) return Effect.void;
+      page = undefined;
+      return reply(stopped);
+    });
     session.fiber = yield* follow(session, command, target).pipe(
-      orReply({ error: "Unable to process request." }), Effect.forkIn(scope, { startImmediately: true }),
+      Effect.catch(() => lost), Effect.catchDefect(() => lost), Effect.forkIn(scope, { startImmediately: true }),
     );
   });
 
@@ -202,8 +209,8 @@ const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root
     }));
     if (session !== page) return;
     page = undefined;
-    if (next === "stopped") yield* reply({ error: "Extension process stopped unexpectedly.", done: true });
-    else if (next) yield* run(next);
+    if (next === "stopped") yield* reply(stopped);
+    else if (next) yield* run(next).pipe(orReply({ error: "Unable to process request.", done: true }));
   });
 
   /** Runs a command without a page: menu bar items, scheduled runs and commands launched by another. */
@@ -216,6 +223,7 @@ const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root
       const session: Session = { pending: false };
       others.set(id, session);
       if (previous) yield* interrupt(previous);
+      const lost = byUser ? reply({ topic: "notice", message: stopped.error, style: "failure" }) : Effect.void;
       const finish = Effect.suspend(() => {
         if (others.get(id) !== session) return Effect.void;
         others.delete(id);
@@ -228,7 +236,8 @@ const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root
         yield* finish;
         if (unset && byUser && !options.live) yield* open(command, { configure: true, resume: { light, ...options, id } });
       }).pipe(
-        Effect.ensuring(finish), orReply({ error: "Unable to process request." }), Effect.forkIn(scope, { startImmediately: true }),
+        Effect.ensuring(finish),
+        Effect.catch(() => lost), Effect.catchDefect(() => lost), Effect.forkIn(scope, { startImmediately: true }),
       );
     });
 
@@ -268,7 +277,7 @@ const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root
   const rest = Effect.suspend(() => others.size ? Effect.void : reply({ topic: "rest" }));
 
   /** Shows a command's page, replacing the one on screen. The old command gets a moment to finish its work. */
-  const open = Effect.fn("Host.replace")(function* (command: FoundCommand, options: RunOptions) {
+  const open = Effect.fn("Host.open")(function* (command: FoundCommand, options: RunOptions) {
     const old = page;
     page = undefined;
     if (old) yield* inBackground(Effect.sleep("3 seconds").pipe(Effect.andThen(interrupt(old))));
@@ -418,10 +427,11 @@ const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root
   });
 
   const handle = Effect.fn("Host.handle")(function* (line: string) {
-    const json: unknown = yield* Effect.try({ try: () => JSON.parse(line), catch: () => "unreadable" as const });
-    const { op } = yield* Schema.decodeUnknownEffect(Operation)(json);
-    if (!operations.has(op)) return yield* reply({ error: "Unknown operation." });
-    const request = yield* Schema.decodeUnknownEffect(Request)(json);
+    const sent = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(line);
+    if (sent !== null && !(typeof sent === "object" && "op" in sent && operations.has(sent.op))) {
+      return yield* reply({ error: "Unknown operation." });
+    }
+    const request = yield* Schema.decodeUnknownEffect(Request)(sent);
     switch (request.op) {
       case "vault-load": case "vault-clear": case "vault-save":
         return yield* reply({ topic: request.op, ...(yield* vault(state, request)) });
@@ -485,7 +495,6 @@ const host = Effect.fn("Host.run")(function* (lines: Stream.Stream<string>, root
 type HostServices = Files | Keyring | Network | Processes | Releases | Workers;
 
 const Opens = Schema.fromJsonString(Schema.Array(Schema.String));
-const Operation = Schema.Struct({ op: Schema.optionalKey(Schema.Unknown) });
 
 /** The lines the app writes, until it closes the connection. Nothing waits for room here, so none are lost. */
 const input = Stream.unwrap(Effect.gen(function* () {

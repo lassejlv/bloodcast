@@ -63,7 +63,7 @@ pub(crate) fn bridge_command(s: &State) -> Vec<String> {
         } else {
             "bun".to_owned()
         };
-        return vec![bun, path_in(&s.assets, "bridge/bridge.cjs")];
+        return vec![bun, path_in(&s.assets, "bridge/bridge.ts")];
     }
     let download =
         fs::read_to_string(path_in(&s.assets, "bridge/download.txt")).unwrap_or_default();

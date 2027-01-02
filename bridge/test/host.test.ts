@@ -6,7 +6,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import * as bridge from "./bridge.ts";
 
-function fixture(t: TestContext, sources: Record<string, string>, manifest: object = {}) {
+function fixture(t: TestContext, sources: Record<string, string>, manifest: object = {}, env: Record<string, string> = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-"));
   const root = path.join(dir, "extensions");
   const extension = path.join(root, "sample");
@@ -29,7 +29,7 @@ function fixture(t: TestContext, sources: Record<string, string>, manifest: obje
   }));
   const host = spawn(bridge.command, bridge.args(root, state), {
     cwd: dir,
-    env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, WAYLAND_DISPLAY: "" },
+    env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, WAYLAND_DISPLAY: "", ...env },
   });
   let stderr = "";
   host.stderr.on("data", (chunk) => { stderr += chunk; });
@@ -321,4 +321,12 @@ test("a view can explicitly close the launcher from an action", async (t) => {
   assert.equal(page.items[0].title, "Track");
   assert.deepEqual(await send({ op: "action", index: 0, action: 0 }),
     { done: true, hide: true, message: "" });
+});
+
+test("extensions never see the keys of the AI providers", async (t) => {
+  const { send } = fixture(t, { "env.js": `
+    const { showHUD } = require("@raycast/api");
+    module.exports = () => showHUD(Object.keys(process.env).filter((name) => name.startsWith("CUEBAR_")).join());` }, {},
+  { CUEBAR_OPENAI_KEY: "secret", CUEBAR_ANTHROPIC_KEY: "secret", CUEBAR_OPENAI_MODEL: "model" });
+  assert.equal((await send({ op: "run", id: "sample/env" })).message, "CUEBAR_OPENAI_MODEL");
 });

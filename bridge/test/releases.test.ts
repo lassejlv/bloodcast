@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -245,4 +246,22 @@ test("hidden changes, receipt changes, copies and symlink substitutions invalida
   assert.ok(releases.uninstall(root, "sample").error);
   assert.equal(releases.installed(root)[0]?.icon, "");
   assert.ok(fs.lstatSync(icon).isSymbolicLink());
+});
+
+test("receipts written by earlier versions still hold", (t) => {
+  const { root, extension } = fixture(t);
+  const contents: [string, string][] = [["assets/icon.png", "icon"], ["package.json", "{}"], ["words.js", "code"]];
+  fs.mkdirSync(path.join(extension, "assets"), { recursive: true });
+  for (const [name, text] of contents) fs.writeFileSync(path.join(extension, name), text);
+  // Installed copies are compared with this exact text, so neither its order nor its form can change.
+  const item = `{"id":"sample","title":"Example","subtitle":"Offline command","author":"Author",` +
+    `"source":"https://github.com/raycast/extensions","storeUrl":"https://www.raycast.com/Author/sample","commands":["Words"],"icon":"icon.png"}`;
+  const { dev, ino } = fs.lstatSync(extension, { bigint: true });
+  const digest = createHash("sha256").update(`[${item},"${dev}","${ino}"]`)
+    .update(`[0,"assets","directory"]`).update(`[1,"icon.png",4]icon`).update(`[0,"package.json",2]{}`).update(`[0,"words.js",4]code`).digest("hex");
+  fs.writeFileSync(path.join(extension, ".bloodcast-release"), `{"item":${item},"digest":"${digest}"}`);
+  assert.deepEqual(releases.installed(root), [{
+    ...JSON.parse(item), icon: path.join(extension, "assets/icon.png"), managed: true, installed: true, remote: true,
+  }]);
+  assert.ok(releases.uninstall(root, "sample").message);
 });
