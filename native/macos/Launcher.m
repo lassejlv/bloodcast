@@ -548,6 +548,7 @@ uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
         case NSUpArrowFunctionKey: code = kVK_UpArrow; break;
         default:
             if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) {
+        case ' ': code = kVK_Space; break;
                 code = codes[key >= 'A' ? key - 'A' : key - '0' + 26];
                 break;
             }

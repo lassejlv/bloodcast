@@ -56,11 +56,12 @@ static inline NSInteger keyCodeTyping(NSData *layout, uint32_t character) {
 }
 
 // A pressed shortcut the way it would be typed, such as Ctrl+. or nil when it can't be one. Shortcuts with only
-// Command stay with the launcher, which uses them for editing and its own actions.
-static inline NSString *pressedShortcut(NSEvent *event) {
+// Command stay with the launcher, which uses them for editing and its own actions, unless `command` allows them.
+static inline NSString *pressedShortcut(NSEvent *event, BOOL command) {
     NSEventModifierFlags held = shortcutModifiers(event);
-    if (!(held & (NSEventModifierFlagControl | NSEventModifierFlagOption))) return nil;
-    NSString *key = [event charactersByApplyingModifiers:0];
+    NSEventModifierFlags needed = NSEventModifierFlagControl | NSEventModifierFlagOption | (command ? NSEventModifierFlagCommand : 0);
+    if (!(held & needed)) return nil;
+    NSString *key = event.keyCode == kVK_Space ? @" " : [event charactersByApplyingModifiers:0];
     if (key.length != 1) return nil;
     unichar character = [key characterAtIndex:0];
     switch (character) {
@@ -68,6 +69,7 @@ static inline NSString *pressedShortcut(NSEvent *event) {
         case NSRightArrowFunctionKey: key = @"Right"; break;
         case NSDownArrowFunctionKey: key = @"Down"; break;
         case NSUpArrowFunctionKey: key = @"Up"; break;
+        case ' ': key = @"Space"; break;
         default:
             if (character <= ' ' || character == 0x7F || (character >= 0xF700 && character <= 0xF8FF)) return nil;
             key = key.uppercaseString;

@@ -50,6 +50,17 @@ fn hotkey_parsing_normalizes_modifiers_and_rejects_bare_keys() {
     assert_eq!(chord("shift+a"), None);
     assert_eq!(chord("J"), None);
     assert_eq!(chord("Cmd+F13"), None);
+    assert_eq!(chord("Space"), None);
+    assert_eq!(chord("Shift+Space"), None);
+    let command = if cfg!(target_os = "macos") {
+        "Cmd"
+    } else {
+        "Super"
+    };
+    assert_eq!(
+        chord("ctrl + cmd + space"),
+        Some((9, 32, format!("Ctrl+{command}+Space")))
+    );
     let taken = Binding {
         id: "files".to_owned(),
         slot: 1,

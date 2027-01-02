@@ -68,10 +68,11 @@ pub(crate) fn chord(text: &str) -> Option<(u32, u32, String)> {
         Some(modifiers) => (modifiers, "+"),
         None => text.rsplit_once('+')?,
     };
-    let key = key.to_uppercase();
+    let mut key = key.to_uppercase();
     let mut characters = key.chars();
     let code = match (key.as_str(), characters.next(), characters.next()) {
         (_, Some(c), None) if c.is_ascii_uppercase() || c.is_ascii_digit() => u32::from(c),
+        ("SPACE", ..) => u32::from(' '),
         _ if !cfg!(target_os = "macos") => return None,
         ("LEFT" | "←", ..) => 0xF702,
         ("RIGHT" | "→", ..) => 0xF703,
@@ -81,6 +82,18 @@ pub(crate) fn chord(text: &str) -> Option<(u32, u32, String)> {
         (_, Some(c), None) if !c.is_control() && !c.is_whitespace() => u32::from(c),
         _ => return None,
     };
+    // named keys read as words, like Space or Left
+    let named = match code {
+        0x20 => Some("Space"),
+        0xF702 => Some("Left"),
+        0xF703 => Some("Right"),
+        0xF701 => Some("Down"),
+        0xF700 => Some("Up"),
+        _ => None,
+    };
+    if let Some(name) = named {
+        name.clone_into(&mut key);
+    }
     let mut mods = 0;
     for part in modifiers.split('+') {
         let bit = match part {

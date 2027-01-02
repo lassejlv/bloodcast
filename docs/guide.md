@@ -42,7 +42,7 @@ On Windows, the same action opens the app's own uninstaller, or removes a Store 
 
 Select an app or command, press `⌘K` and choose **Set Alias** or **Set Hotkey**. Type something like `gh` or `Ctrl+Alt+G` and press Return. Submit an empty value to remove it. **Manage Hotkeys and Aliases** shows them all.
 
-On a Mac you can also press a shortcut that has Ctrl or Option in it, and use punctuation such as `Ctrl+.`. Use the character the key types without Shift on your keyboard.
+On a Mac you can also press a shortcut that has Ctrl or Option in it, and use punctuation such as `Ctrl+.`. Use the character the key types without Shift on your keyboard. `Space` works as a key on every system, for example `Ctrl+Cmd+Space`.
 
 ## Pasting on a Mac
 

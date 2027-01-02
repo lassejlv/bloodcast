@@ -72,7 +72,7 @@ uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
     if (!window || !GDK_IS_X11_DISPLAY(gdk_display_get_default()) || !slot || slot >= G_N_ELEMENTS(shortcuts))
         return 0;
     if (!key) return set_shortcut(slot, 0, 0);
-    if (mods > 15 || !((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9'))) return 0;
+    if (mods > 15 || !((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') || key == ' ')) return 0;
     unsigned int mask = ((mods & 1) ? ControlMask : 0) | ((mods & 2) ? Mod1Mask : 0) |
                         ((mods & 4) ? ShiftMask : 0) | ((mods & 8) ? Mod4Mask : 0);
     return set_shortcut(slot, mask, key);
