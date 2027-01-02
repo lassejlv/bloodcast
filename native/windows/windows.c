@@ -270,6 +270,8 @@ void bc_close(void) {
     if (ui.dialog) DestroyWindow(ui.dialog);
     if (ui.toast) DestroyWindow(ui.toast);
     free(ui.toastText);
+    free(ui.toastChoices[0]);
+    free(ui.toastChoices[1]);
     if (ui.richEdit) FreeLibrary(ui.richEdit);
     if (ui.window) DestroyWindow(ui.window);
     if (ui.gridImages) ImageList_Destroy(ui.gridImages);

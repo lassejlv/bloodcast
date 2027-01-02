@@ -9,7 +9,7 @@ use crate::app::preferences::{
     use_extensions,
 };
 use crate::app::state::{Page, State, Window};
-use crate::app::toasts::{Tone, toast};
+use crate::app::toasts::{Tone, toast, toast_event};
 use crate::app::view::{is_compact, panel_status, selection_only};
 use crate::extensions::background::bar_event;
 use crate::extensions::manage::manage_event;
@@ -51,6 +51,10 @@ pub(crate) fn handle(s: &mut State, event: u32, text: &[u8]) {
     }
     if kind == 55 {
         menu_bar_event(s, index);
+        return;
+    }
+    if kind == 61 {
+        toast_event(s, index);
         return;
     }
     if kind == 9 && s.window != Window::Panel {

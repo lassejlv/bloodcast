@@ -2,6 +2,12 @@
 
 GtkWidget *toast;
 guint toast_timer;
+// The number of a toast with buttons, which the app hears back with a click or the end of it.
+static uint32_t offered;
+static gboolean offering;
+static guint patience;
+
+static void report(uint32_t what) { enqueue(61 | (offered << 2 | what) << 8); }
 
 void place_toast(void) {
     if (!toast) return;
@@ -31,7 +37,31 @@ static gboolean dismiss_toast(gpointer data) {
     return G_SOURCE_REMOVE;
 }
 
-void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
+static gboolean expire_toast(gpointer data) {
+    if (offering) report(3);
+    offering = FALSE;
+    return dismiss_toast(data);
+}
+
+static void choose(GtkWidget *button, gpointer index) {
+    (void)button;
+    if (!offering) return;
+    offering = FALSE;
+    report(GPOINTER_TO_UINT(index));
+}
+
+// Waits while the pointer is on it, so a button never leaves from under it.
+static gboolean hover_toast(GtkWidget *widget, GdkEventCrossing *event, gpointer data) {
+    (void)widget;
+    (void)data;
+    if (event->detail == GDK_NOTIFY_INFERIOR || !patience) return FALSE;
+    g_clear_handle_id(&toast_timer, g_source_remove);
+    if (event->type == GDK_LEAVE_NOTIFY) toast_timer = g_timeout_add(2500, expire_toast, NULL);
+    return FALSE;
+}
+
+void bc_toast(uint32_t tone, const uint8_t *text, size_t len, const uint8_t *choices, size_t clen, uint32_t number) {
+    offering = FALSE;
     g_clear_handle_id(&toast_timer, g_source_remove);
     dismiss_toast(NULL);
     if (len && tone == 3) gtk_settings_reset_property(gtk_settings_get_default(), "gtk-enable-animations");
@@ -72,14 +102,37 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
     gtk_label_set_lines(GTK_LABEL(line), 2);
     gtk_label_set_max_width_chars(GTK_LABEL(line), TOAST_CHARS);
     pack(body, line, FALSE);
+    if (clen) {
+        g_autofree char *titles = string(choices, clen);
+        g_auto(GStrv) parts = g_strsplit(titles, "\n", 2);
+        for (guint i = 0; parts[i]; i++) {
+            GtkWidget *button = gtk_button_new_with_label(parts[i]);
+            GtkWidget *title = gtk_bin_get_child(GTK_BIN(button));
+            gtk_label_set_ellipsize(GTK_LABEL(title), PANGO_ELLIPSIZE_END);
+            gtk_label_set_max_width_chars(GTK_LABEL(title), 20);
+            gtk_widget_set_can_focus(button, FALSE);
+            gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
+            g_signal_connect(button, "clicked", G_CALLBACK(choose), GUINT_TO_POINTER(i));
+            pack(body, button, FALSE);
+        }
+        gtk_style_context_add_class(gtk_widget_get_style_context(body), "offers");
+        gtk_widget_add_events(toast, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+        g_signal_connect(toast, "enter-notify-event", G_CALLBACK(hover_toast), NULL);
+        g_signal_connect(toast, "leave-notify-event", G_CALLBACK(hover_toast), NULL);
+    }
     gtk_widget_show_all(body);
     int width;
     gtk_widget_get_preferred_width(line, NULL, &width);
     gtk_widget_set_size_request(line, width, -1);
     place_toast();
     gtk_widget_show(toast);
-    cairo_region_t *none = cairo_region_create();
-    gtk_widget_input_shape_combine_region(toast, none);
-    cairo_region_destroy(none);
-    if (tone != 3) toast_timer = g_timeout_add(tone == 2 ? 5000 : 2500, dismiss_toast, NULL);
+    if (!clen) {
+        cairo_region_t *none = cairo_region_create();
+        gtk_widget_input_shape_combine_region(toast, none);
+        cairo_region_destroy(none);
+    }
+    offering = clen > 0;
+    offered = number;
+    patience = tone == 3 ? 0 : clen || tone == 2 ? 5000 : 2500;
+    if (patience) toast_timer = g_timeout_add(patience, expire_toast, NULL);
 }

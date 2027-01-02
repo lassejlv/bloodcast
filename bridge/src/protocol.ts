@@ -29,7 +29,9 @@ const steps = [
   op("field", { id: Schema.String, event: loose(Schema.String), value: anything, revision: anything }),
   op("submit", { action: Schema.Number }),
   op("action", { index: Schema.Number, action: loose(Schema.Number) }),
-  op("confirm", { id: loose(Schema.String), accepted: flag }),
+  op("confirm", { id: loose(Schema.String), accepted: flag, remember: flag }),
+  // A button of the toast was chosen, or without `action` the toast is gone.
+  op("toast", { id: loose(Schema.String), action: loose(Schema.Number) }),
   op("auth", { id: loose(Schema.String), url: loose(Schema.String) }),
   op("selection", { id: loose(Schema.String), text: loose(Schema.String) }),
   op("frontmost", { id: loose(Schema.String), app: loose(FrontApp) }),
@@ -118,7 +120,8 @@ export const Launch = topic("launch", {
 });
 export type Launch = typeof Launch.Type;
 
-const notice = { message: anything, style: anything };
+/** A toast. `buttons` has the titles of its buttons, which work as long as the command runs. */
+const notice = { message: anything, style: anything, buttons: loose(Schema.Array(Schema.String)) };
 
 /** What a worker sends that the host acts on or passes along. */
 export const WorkerTopic = Schema.Union([
@@ -132,7 +135,11 @@ export const WorkerTopic = Schema.Union([
   topic("bar", { view: Schema.String }),
   topic("toast", notice),
   topic("detail", { selected: Schema.Number, view: Schema.String }),
-  topic("confirm", { title: Schema.String, message: Schema.String, text: anything, style: anything }),
+  // `text` and `cancel` are the buttons, `icon` is a picture as JSON, and `remember` offers not to ask again.
+  topic("confirm", {
+    title: Schema.String, message: Schema.String, text: anything, style: anything,
+    cancel: loose(Schema.String), icon: loose(Schema.String), remember: flag,
+  }),
   topic("auth", { text: Schema.String, style: Schema.String }),
   topic("auth-open", {}),
   topic("auth-close", {}),

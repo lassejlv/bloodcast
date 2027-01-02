@@ -1,6 +1,7 @@
 #include "panel.h"
 
 enum { ToastGap = 12, ToastText = 420, ToastFailure = 2, ToastWorking = 3 };
+enum { ToastButton = 24, ToastButtonWidth = 140, ToastButtonGap = 6, ToastGone = 3 };
 enum { ShowMs = 190, HideMs = 100, ToastInMs = 190, ToastOutMs = 120, CompactMs = 170, MotionTick = 16 };
 enum { MotionShow = 1, MotionHide = 2, MotionCompact = 3, ToastIn = 1, ToastOut = 2 };
 
@@ -23,10 +24,68 @@ static void stepToastMotion(void);
 static void showToastMotion(BOOL replacing);
 static void hideToastMotion(void);
 
+static void reportToast(uint32_t what) {
+    if (!ui.toastOffers) return;
+    ui.toastOffers = FALSE;
+    emit(61 | (ui.toastSerial << 2 | what) << 8);
+}
+
+static int choiceWidth(HDC dc, const wchar_t *title) {
+    return title ? min(measure(dc, ui.body, title) + px(20), px(ToastButtonWidth)) : 0;
+}
+
+// The buttons sit at the end of the toast, and the last one ends 6 px before it.
+static RECT choiceBounds(HDC dc, int index) {
+    RECT r;
+    GetClientRect(ui.toast, &r);
+    int right = r.right - px(ToastButtonGap);
+    if (!index && ui.toastChoices[1]) right -= choiceWidth(dc, ui.toastChoices[1]) + px(ToastButtonGap);
+    int top = (r.bottom - px(ToastButton)) / 2;
+    return (RECT){right - choiceWidth(dc, ui.toastChoices[index]), top, right, top + px(ToastButton)};
+}
+
+static int choiceAt(LPARAM position) {
+    POINT point = {(short)LOWORD(position), (short)HIWORD(position)};
+    HDC dc = GetDC(ui.toast);
+    int found = -1;
+    for (int i = 0; i < 2; ++i) {
+        RECT r = ui.toastChoices[i] ? choiceBounds(dc, i) : (RECT){0};
+        if (PtInRect(&r, point)) found = i;
+    }
+    ReleaseDC(ui.toast, dc);
+    return found;
+}
+
+static void hoverToast(int choice) {
+    if (ui.toastHover == choice) return;
+    ui.toastHover = choice;
+    InvalidateRect(ui.toast, NULL, FALSE);
+}
+
 LRESULT CALLBACK toastProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     if (msg == WM_TIMER && w == 1) {
         KillTimer(window, 1);
+        reportToast(ToastGone);
         hideToastMotion();
+        return 0;
+    }
+    if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (msg == WM_MOUSEMOVE && ui.toastOffers) {
+        // Waits while the pointer is on it, so a button never leaves from under it.
+        KillTimer(window, 1);
+        TRACKMOUSEEVENT track = {.cbSize = sizeof track, .dwFlags = TME_LEAVE, .hwndTrack = window};
+        TrackMouseEvent(&track);
+        hoverToast(choiceAt(l));
+        return 0;
+    }
+    if (msg == WM_MOUSELEAVE) {
+        hoverToast(-1);
+        if (ui.toastOffers && ui.toastTone != ToastWorking) SetTimer(window, 1, 2500, NULL);
+        return 0;
+    }
+    if (msg == WM_LBUTTONUP) {
+        int choice = choiceAt(l);
+        if (choice >= 0) reportToast(choice);
         return 0;
     }
     if (msg == WM_TIMER && w == TimerToastMotion) {
@@ -66,7 +125,19 @@ LRESULT CALLBACK toastProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
         }
         r.left = px(36);
     }
-    r.right -= px(16);
+    for (int i = 0; i < 2; ++i) {
+        if (!ui.toastChoices[i]) continue;
+        RECT choice = choiceBounds(dc, i);
+        BOOL hovered = ui.toastHover == i;
+        int strength = hovered ? 14 : 8;
+        COLORREF fill = RGB((GetRValue(ui.ink) * strength + GetRValue(ui.bg) * (100 - strength)) / 100,
+                            (GetGValue(ui.ink) * strength + GetGValue(ui.bg) * (100 - strength)) / 100,
+                            (GetBValue(ui.ink) * strength + GetBValue(ui.bg) * (100 - strength)) / 100);
+        rounded(dc, choice, fill, ToastButton / 2);
+        InflateRect(&choice, -px(10), 0);
+        label(dc, choice, ui.body, ui.ink, ui.toastChoices[i], DT_CENTER);
+    }
+    r.right = ui.toastChoices[0] ? choiceBounds(dc, 0).left - px(14) : r.right - px(16);
     SelectObject(dc, ui.title);
     SetTextColor(dc, ui.ink);
     RECT text = r;
@@ -103,10 +174,30 @@ static void moveToast(void) {
     if (ui.toast && IsWindowVisible(ui.toast) && GetWindowRect(ui.toast, &r)) placeToast(r.right - r.left, r.bottom - r.top);
 }
 
-void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
+// The pointer goes through a toast that has nothing to click.
+static void setChoices(wchar_t *choices) {
+    for (int i = 0; i < 2; ++i) {
+        free(ui.toastChoices[i]);
+        ui.toastChoices[i] = NULL;
+    }
+    if (choices) {
+        wchar_t *second = wcschr(choices, L'\n');
+        if (second) {
+            *second = 0;
+            ui.toastChoices[1] = _wcsdup(second + 1);
+        }
+        ui.toastChoices[0] = choices;
+    }
+    LONG style = GetWindowLongW(ui.toast, GWL_EXSTYLE);
+    SetWindowLongW(ui.toast, GWL_EXSTYLE, choices ? style & ~WS_EX_TRANSPARENT : style | WS_EX_TRANSPARENT);
+    ui.toastHover = -1;
+}
+
+void bc_toast(uint32_t tone, const uint8_t *text, size_t len, const uint8_t *choices, size_t clen, uint32_t number) {
     if (!ui.toast) return;
     KillTimer(ui.toast, 1);
     KillTimer(ui.toast, 2);
+    ui.toastOffers = FALSE;
     wchar_t *message = len ? wide(text, len) : NULL;
     if (!message) {
         hideToastMotion();
@@ -116,18 +207,24 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len) {
     free(ui.toastText);
     ui.toastText = message;
     ui.toastTone = tone;
+    setChoices(clen ? wide(choices, clen) : NULL);
+    ui.toastOffers = ui.toastChoices[0] != NULL;
+    ui.toastSerial = number;
     HDC dc = GetDC(ui.toast);
-    int width = measure(dc, ui.title, message) + px(2);
+    int width = measure(dc, ui.title, message) + px(2), buttons = 0;
+    for (int i = 0; i < 2; ++i)
+        if (ui.toastChoices[i]) buttons += choiceWidth(dc, ui.toastChoices[i]) + px(ToastButtonGap);
     ReleaseDC(ui.toast, dc);
     BOOL wraps = width > px(ToastText);
-    placeToast(min(width, px(ToastText)) + px(tone ? 52 : 32), px(wraps ? 52 : 36));
+    // The space after the text is 14 px before a button and 16 px at the end.
+    placeToast(min(width, px(ToastText)) + px(tone ? 52 : 32) + (buttons ? buttons - px(2) : 0), px(wraps ? 52 : 36));
     BOOL replacing = IsWindowVisible(ui.toast) && toastMotion.kind != ToastOut;
     SetWindowTextW(ui.toast, message);
     ShowWindow(ui.toast, SW_SHOWNOACTIVATE);
     InvalidateRect(ui.toast, NULL, FALSE);
     showToastMotion(replacing);
     if (tone == ToastWorking) SetTimer(ui.toast, 2, 80, NULL);
-    else SetTimer(ui.toast, 1, tone == ToastFailure ? 5000 : 2500, NULL);
+    else SetTimer(ui.toast, 1, tone == ToastFailure || ui.toastOffers ? 5000 : 2500, NULL);
 }
 
 typedef struct {

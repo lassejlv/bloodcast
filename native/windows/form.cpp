@@ -24,6 +24,8 @@ static std::vector<Field> controls;
 static std::vector<HBITMAP> pictures;
 static Json fields;
 static std::map<std::wstring, int> revisions;
+// How often each field has asked for the keyboard, as far as it got it.
+static std::map<std::wstring, double> asked;
 static bool shown, filling;
 static int scrolled, height;
 
@@ -636,6 +638,17 @@ static bool open() {
     return panel != nullptr;
 }
 
+// Moves the keyboard to the field that the extension asked for since the last time.
+static void follow() {
+    for (auto &field : controls) {
+        double count = fieldOf(field.name)[L"focused"].number;
+        if (count <= asked[field.name]) continue;
+        asked[field.name] = count;
+        SetFocus(field.control);
+        reveal(field);
+    }
+}
+
 void form_show(const Json &next, bool themed) {
     if (!open()) return;
     panel_frost(panel);
@@ -649,11 +662,15 @@ void form_show(const Json &next, bool themed) {
         darken(panel, L"DarkMode_Explorer");
     }
     bool opened = !shown, same = !opened && !themed && sameShape(fields, next);
-    if (opened) revisions.clear();
+    if (opened) {
+        revisions.clear();
+        asked.clear();
+    }
     fields = next;
     shown = true;
     if (!same) {
         layout(!opened);
+        follow();
         ShowWindow(panel, SW_SHOWNA);
         InvalidateRect(panel, nullptr, TRUE);
         return;
@@ -663,6 +680,7 @@ void form_show(const Json &next, bool themed) {
         fill(field, about);
         if (field.note && about[L"error"]) setText(field.note, about[L"error"].text);
     }
+    follow();
 }
 
 void form_hide(void) {

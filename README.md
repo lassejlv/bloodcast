@@ -35,7 +35,7 @@ Extensions run as you, not in a sandbox, so only install ones you trust.
 | Lists, grids and detail pages | Native, with sections, tags, markdown and images | Native, with sections, tags, markdown and images | Simple rows, tiles and text |
 | Forms | Native controls | Native controls | One field at a time |
 | Actions and filters | Yes, with the extension's own shortcuts | Yes, with the extension's own shortcuts | Yes, without its shortcuts |
-| Toasts and confirmations | Yes | Yes | Yes |
+| Toasts with buttons, and confirmations | Yes | Yes | Yes |
 | Settings, storage, copying text and files | Yes | Yes | Yes |
 | Password fields | Yes, saved in your Keychain | Yes, saved in Credential Manager | Yes, saved in your keyring |
 | Menu bar commands | Yes | Yes, in the notification area | No |

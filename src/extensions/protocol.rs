@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::navigation::{dismiss, navigate, refresh};
 use crate::app::state::{Page, State};
-use crate::app::toasts::{Tone, plugin_toast, toast};
+use crate::app::toasts::{Tone, orphan_toast, plugin_toast, toast};
 use crate::extensions::background::background_reply;
 use crate::extensions::manage::adopt;
 use crate::extensions::store::{
@@ -73,6 +73,13 @@ pub(crate) struct Reply {
     pub(crate) hide: bool,
     /// Puts `input` in the search field, also when the page is the same.
     pub(crate) reset: bool,
+    /// Selects `selected`, also when another row was.
+    pub(crate) jump: bool,
+    /// The titles of the buttons on a toast.
+    pub(crate) buttons: Vec<String>,
+    pub(crate) cancel: String,
+    pub(crate) icon: String,
+    pub(crate) remember: bool,
     pub(crate) concealed: bool,
     pub(crate) more: bool,
     pub(crate) installed: bool,
@@ -102,7 +109,12 @@ pub(crate) struct Question {
     pub(crate) title: String,
     pub(crate) message: String,
     pub(crate) verb: String,
+    pub(crate) cancel: String,
+    /// A picture as the bridge describes it, in JSON.
+    pub(crate) icon: String,
     pub(crate) destructive: bool,
+    /// Whether the dialog offers not to ask again.
+    pub(crate) remember: bool,
 }
 
 /// JSON text for a value inside a bridge request.
@@ -270,6 +282,9 @@ pub(crate) fn receive(s: &mut State, line: &str) {
                 title: response.title,
                 message: response.message,
                 verb: response.text,
+                cancel: response.cancel,
+                icon: response.icon,
+                remember: response.remember,
             });
         }
         "paste" => s.paste_pending = response.text,
@@ -354,7 +369,7 @@ fn page_response(s: &mut State, response: &Reply) {
         s.plugin.clear();
         navigate(s, Page::Home);
     } else {
-        let previous = if response.depth == s.depth && !s.view.pending {
+        let previous = if response.depth == s.depth && !s.view.pending && !response.jump {
             s.rows.get(s.selected as usize).map(|row| row.id.clone())
         } else {
             None
@@ -398,6 +413,10 @@ fn page_response(s: &mut State, response: &Reply) {
     }
     s.status.clear();
     plugin_toast(s, response);
+    if response.done {
+        // Unless the command says next that it goes on.
+        orphan_toast(s);
+    }
 }
 
 #[cfg(test)]

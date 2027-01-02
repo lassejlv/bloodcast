@@ -2,7 +2,11 @@
 #include <string.h>
 
 uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, size_t ml,
-                    const uint8_t *verb, size_t vl, uint32_t destructive) {
+                    const uint8_t *verb, size_t vl, const uint8_t *no, size_t nl,
+                    const uint8_t *picture, size_t pl, uint32_t flags) {
+    gboolean destructive = flags & 1;
+    g_autofree char *cancel = string(no, nl);
+    g_autofree char *file = string(picture, pl);
     g_autofree char *heading = string(title, tl);
     g_autofree char *body = string(message, ml);
     g_autofree char *action = string(verb, vl);
@@ -11,16 +15,31 @@ uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, siz
     GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(window), GTK_DIALOG_MODAL,
         destructive ? GTK_MESSAGE_WARNING : GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", heading);
     gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", body);
-    gtk_dialog_add_button(GTK_DIALOG(dialog), "Cancel", GTK_RESPONSE_CANCEL);
+    gtk_dialog_add_button(GTK_DIALOG(dialog), cancel, GTK_RESPONSE_CANCEL);
     GtkWidget *accept = gtk_dialog_add_button(GTK_DIALOG(dialog), action, GTK_RESPONSE_ACCEPT);
     gtk_style_context_add_class(gtk_widget_get_style_context(accept),
                                 destructive ? GTK_STYLE_CLASS_DESTRUCTIVE_ACTION : "bc-primary");
     gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
+    g_autoptr(GdkPixbuf) pixels = pl ? gdk_pixbuf_new_from_file_at_scale(file, 48, 48, TRUE, NULL) : NULL;
+    if (pixels) {
+        GtkWidget *image = gtk_image_new_from_pixbuf(pixels);
+        gtk_widget_show(image);
+        G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+        gtk_message_dialog_set_image(GTK_MESSAGE_DIALOG(dialog), image);
+        G_GNUC_END_IGNORE_DEPRECATIONS
+    }
+    GtkWidget *quiet = NULL;
+    if (flags & 2) {
+        quiet = gtk_check_button_new_with_label("Don’t ask again");
+        gtk_widget_show(quiet);
+        gtk_box_pack_start(GTK_BOX(gtk_message_dialog_get_message_area(GTK_MESSAGE_DIALOG(dialog))), quiet, FALSE, FALSE, 0);
+    }
     int response = gtk_dialog_run(GTK_DIALOG(dialog));
+    uint32_t remember = quiet && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(quiet)) ? 2 : 0;
     gtk_widget_destroy(dialog);
     if (gtk_widget_get_visible(window)) gtk_window_present(GTK_WINDOW(window));
     confirming = FALSE;
-    return response == GTK_RESPONSE_ACCEPT;
+    return (response == GTK_RESPONSE_ACCEPT) | remember;
 }
 
 static GtkWidget *command_button(const char *title, GCallback callback, gpointer data, gboolean primary) {

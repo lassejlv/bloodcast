@@ -1,14 +1,16 @@
 import { createElement as h, type ComponentType, type ReactNode, useEffect, useState } from "react";
-import { Form, type Navigation, SubmitForm, accessoryAction, changeField, formRows, formView, options } from "./forms.ts";
+import {
+  type Navigation, type Submission, SubmitForm, accessoryAction, changeField, createForm, fieldValues, formRows, formView, options, pack, unpack,
+} from "./forms.ts";
 import { iconPath } from "./icons.ts";
 import { endWhenIdle } from "./line.ts";
 import { type Markup, type Theme, createMarkup, text } from "./markup.ts";
 import type { Native } from "./native.ts";
 import type { Container, Node, Props, Value } from "./nodes.ts";
 import type { WorkerMessage, WorkerRequest } from "./protocol.ts";
-import { reason } from "./reason.ts";
 import { flush, mount } from "./renderer.ts";
 import type { Storage } from "./state.ts";
+import type { Choice, Offers } from "./toasts.ts";
 
 const Section = "section";
 const EmptyView = (props: Props) => h("empty", props, props.actions);
@@ -33,8 +35,10 @@ const Grid = Object.assign((props: Props) => h("grid", props, props.children, pr
   },
 });
 
+// A submenu is shown where it is, as a section. One that loads when it's opened gets a page of its own.
+const Submenu = (props: Props) => h(props.onOpen ? "submenu" : "group", props);
 const ActionPanel = Object.assign(({ children }: Props) => h("panel", null, children), {
-  Section: "group", Submenu: "group", Item: "action",
+  Section: "group", Submenu, Item: "action",
 });
 
 /** A page on the stack. */
@@ -55,6 +59,27 @@ interface Screen extends Container {
   actions?: ReadonlyArray<ReadonlyArray<Props>>;
   ids?: ReadonlyArray<string>;
   details?: ReadonlyArray<Node | undefined> | undefined;
+  readonly onPop?: (() => unknown) | undefined;
+  /** The submenu this page shows, which the page below it keeps up to date. */
+  readonly menu?: Menu;
+  /** The text that the extension last wanted in the search field. */
+  wanted?: unknown;
+  /** What the person typed lately, and when. */
+  typed?: ReadonlyArray<{ readonly text: string; readonly at: number }>;
+  /** How often each form field has asked for the keyboard. */
+  focused?: Readonly<Record<string, number>>;
+  /** What's saved of a form that isn't submitted yet, as JSON. */
+  draft?: string;
+}
+
+/** Where to find a submenu, because every drawing of the page below makes a new one. */
+interface Menu {
+  readonly from: Screen;
+  readonly row: string;
+  readonly title: string;
+  /** Its place among the submenus with the same title. */
+  readonly nth: number;
+  loading: boolean;
 }
 
 interface FoundAction {
@@ -82,6 +107,7 @@ function actionsFor(node: Node): FoundAction[] {
   const found: FoundAction[] = [];
   function collect({ type, props, children }: Node, section?: string) {
     if (type === "action") found.push({ props, section });
+    if (type === "submenu") found.push({ props: { title: props.title, icon: props.icon, shortcut: props.shortcut, submenu: { type, props, children } }, section });
     if (type === "panel" || type === "group") {
       for (const child of children) collect(child, type === "group" ? props.title || section : section);
     }
@@ -167,8 +193,30 @@ interface Page {
   columns?: number;
 }
 
-function rows(screen: Screen, assets: string, markup: Markup, navigation: Navigation & { readonly notify: (text: string) => void }): Page {
-  const root = screen.children[0];
+type Handlers = Navigation & Submission & { readonly notify: (text: string) => void };
+
+const sameMenu = (title: string) => ({ title: other, submenu }: Props) => Boolean(submenu) && text(other) === title;
+
+/** A submenu as a list, with a row for each of its actions. */
+function menuPage({ from, row, title, nth, loading }: Menu, assets: string, markup: Markup, navigation: Handlers): Node {
+  const { items, rows: actions } = rows(from, assets, markup, navigation);
+  const found: Node | undefined = actions[items.findIndex(({ id }) => id === row)]?.filter(sameMenu(title))[nth]?.submenu;
+  const sections: Node[] = [];
+  for (const [index, { props, section }] of (found ? actionsFor({ ...found, type: "panel", children: [{ ...found, type: "panel" }] }) : []).entries()) {
+    if (!sections.length || sections.at(-1)?.props.title !== section) sections.push({ type: "section", props: { title: section }, children: [] });
+    const action: Node = { type: "action", props, children: [] };
+    sections.at(-1)?.children.push({
+      type: "item", props: { id: String(index), title: props.title, icon: props.icon }, children: [{ type: "panel", props: {}, children: [action] }],
+    });
+  }
+  return {
+    type: "list", children: sections,
+    props: { navigationTitle: title, searchBarPlaceholder: title, isLoading: loading || found?.props.isLoading },
+  };
+}
+
+function rows(screen: Screen, assets: string, markup: Markup, navigation: Handlers): Page {
+  const root = screen.menu ? menuPage(screen.menu, assets, markup, navigation) : screen.children[0];
   if (!root) return { items: [], rows: [] };
   const { props } = root;
   const items: Row[] = [];
@@ -271,13 +319,21 @@ export interface ViewsApi extends Pick<Native, "Clipboard" | "open" | "showInFin
   readonly environment: { readonly assetsPath: string; readonly appearance: Theme; readonly commandName: string };
 }
 
+export interface ViewsOptions {
+  /** Puts an error in words for the person. */
+  readonly explain: (error: unknown) => string | undefined;
+  readonly offers: Offers;
+}
+
 /** How long the page of a command that closed its own window stays alive after its last action. */
 const goodbye = 3000;
 
-/** Draws the pages of a command, and runs what people do on them. `explain` puts an error in words for the person. */
+/** How long after typing a text an extension that asks for it is only catching up. */
+const echo = 1000;
+
+/** Draws the pages of a command, and runs what people do on them. */
 export function createViews(
-  api: ViewsApi, send: (message: WorkerMessage) => void, fail: (error?: string) => void,
-  explain: (error: unknown) => string | undefined = reason,
+  api: ViewsApi, send: (message: WorkerMessage) => void, fail: (error?: string) => void, { explain, offers }: ViewsOptions,
 ) {
   const assets = api.environment.assetsPath;
   const markup = createMarkup(assets, api.environment.appearance);
@@ -285,6 +341,7 @@ export function createViews(
   const current = () => stack.at(-1);
   let message = "";
   let style: string | undefined;
+  let buttons: ReadonlyArray<string> | undefined;
   let scheduled: NodeJS.Immediate | undefined;
   let hide: boolean | undefined;
   let done = false;
@@ -304,11 +361,25 @@ export function createViews(
     if (done) return conclude(error);
     const screen = current();
     if (!screen) return;
+    const root = screen.children[0];
+    const props = root?.props ?? {};
+    followSearch(screen, props.searchText);
     const { rows: actions, view, details, ...snapshot } = rows(screen, assets, markup, {
       push, pop, notify: (text) => notify(text, "failure"),
+      submitting(form) {
+        remembered.keep(fieldValues(form, (props) => props.storeValue));
+        saveDraft(screen, undefined);
+      },
+      refused: (form) => saveDraft(screen, form),
     });
-    const props = screen.children[0]?.props ?? {};
+    if (root?.type === "form" && screen === stack[0] && props.enableDrafts) {
+      // What's there at first isn't the person's work yet.
+      if (screen.draft === undefined) screen.draft = draftOf(root);
+      else if (screen.draft !== draftOf(root)) saveDraft(screen, root);
+    }
     const ids = snapshot.items.map(({ id }) => id);
+    const jump = root?.type === "form" ? followFocus(screen, root) : undefined;
+    if (jump !== undefined) screen.selected = jump;
     if (props.selectedItemId !== screen.requested) {
       screen.requested = props.selectedItemId;
       if (ids.includes(props.selectedItemId)) screen.selected = props.selectedItemId;
@@ -319,7 +390,7 @@ export function createViews(
     if (view && details) view.detail = view.split ? detailView(details[selected], markup, pageKey(screen)) : undefined;
     const page = {
       ...snapshot, view: view && JSON.stringify(view), selected, depth: stack.length - 1, input: snapshot.secret ? "" : screen.text,
-      message, style, error, done, ...(reset && { reset }),
+      message, style, buttons, error, done, ...(reset && { reset }), ...(jump !== undefined && { jump: true }),
     };
     reset = false;
     send(page);
@@ -328,6 +399,33 @@ export function createViews(
     if (details && count < 12) loadMore();
     message = "";
     style = undefined;
+    buttons = undefined;
+  }
+  /** Takes over the text an extension wants in the search field, unless it's behind on what was typed since. */
+  function followSearch(screen: Screen, wanted: unknown) {
+    if (wanted === screen.wanted) return;
+    screen.wanted = wanted;
+    if (typeof wanted !== "string" || wanted === screen.text) return;
+    if (screen.typed?.some(({ text, at }) => text === wanted && Date.now() - at < echo)) return;
+    screen.text = wanted;
+    screen.typed = [];
+    reset = true;
+  }
+  /** The field that asked for the keyboard since the last snapshot. */
+  function followFocus(screen: Screen, form: Node): string | undefined {
+    const fields = form.children.filter(({ type }) => type === "field");
+    const before = screen.focused ?? {};
+    screen.focused = Object.fromEntries(fields.map(({ props }) => [props.id, props.focused]));
+    return fields.find(({ props }) => props.focused > (before[props.id] ?? 0))?.props.id;
+  }
+  const draftOf = (form: Node) => JSON.stringify(pack(fieldValues(form)));
+  /** Keeps what's in a form for the next time, or forgets it once it's submitted. */
+  function saveDraft(screen: Screen, form: Node | undefined) {
+    if (screen !== stack[0] || !screen.children[0]?.props.enableDrafts) return;
+    screen.draft = draftOf(form ?? screen.children[0]);
+    const values = form && Object.values(fieldValues(form)).some((value) => value !== "" && value !== null && value !== false && value?.length !== 0);
+    if (values) drafts.set(api.environment.commandName, screen.draft);
+    else drafts.remove(api.environment.commandName);
   }
   /** Reports that the page is gone, and after that only what the command still has to say. */
   function conclude(error?: string) {
@@ -338,14 +436,15 @@ export function createViews(
     if (!working) return send({ done, hide, message, style: style === "animated" ? undefined : style });
     if (!left) {
       left = true;
-      send({ done, hide, message, style, working });
+      send({ done, hide, message, style, buttons, working });
       endWhenIdle();
       sayGoodbye();
     } else if (message || style) {
-      send({ topic: "toast", message, style });
+      send({ topic: "toast", message, style, buttons });
     }
     message = "";
     style = undefined;
+    buttons = undefined;
   }
   /** Takes the pages away once the actions are done, so their timers don't keep the process busy. */
   function sayGoodbye() {
@@ -383,16 +482,35 @@ export function createViews(
   }
   function close() {
     done = true;
+    // The buttons of a toast still need this process.
+    if (offers.open()) working = true;
     update();
   }
-  function notify(value: string, kind?: string) {
+  function notify(value: string, kind?: string, choices: ReadonlyArray<Choice> = []) {
     message = value;
     style = kind;
+    buttons = offers.offer(choices);
     update();
   }
-  function push(element: ReactNode, input: unknown = "") {
+  function openMenu({ title, submenu }: Props) {
+    const from = current();
+    const row = from?.ids?.[from.actions?.findIndex((actions) => actions.some((action) => action.submenu === submenu)) ?? -1];
+    if (!from || row === undefined) return;
+    const alike = from.actions?.[from.ids?.indexOf(row) ?? -1]?.filter(sameMenu(text(title))) ?? [];
+    const menu: Menu = { from, row, title: text(title), nth: alike.findIndex((action) => action.submenu === submenu), loading: true };
+    stack.push({ number: ++opened, text: "", children: [], revisions: {}, update, unmount() {}, menu });
+    const loaded = () => { menu.loading = false; update(); };
+    void (async () => submenu.props.onOpen())().catch((error) => notify(explain(error) ?? "Extension action failed.", "failure")).finally(loaded);
+  }
+  /** Runs an action. One that was chosen in a submenu leaves the submenu first. */
+  function perform(action: Props): unknown {
+    if (action.submenu) return openMenu(action);
+    while (current()?.menu) stack.pop();
+    return action.onAction?.();
+  }
+  function push(element: ReactNode, input: unknown = "", onPop?: () => unknown) {
     const screen: Screen = {
-      number: ++opened, text: typeof input === "string" ? input : "", children: [], revisions: {}, update, unmount() {},
+      number: ++opened, text: typeof input === "string" ? input : "", children: [], revisions: {}, update, unmount() {}, onPop,
     };
     stack.push(screen);
     screen.unmount = mount(screen, element, (error) => {
@@ -401,21 +519,31 @@ export function createViews(
   }
   function pop() {
     if (stack.length <= 1) return close();
-    stack.pop()?.unmount();
+    const screen = stack.pop();
+    screen?.unmount();
     update();
+    screen?.onPop?.();
   }
-  const navigation: Navigation = { push, pop };
-  const remembered = new api.Cache({ namespace: "$dropdowns" });
+  const navigation = { push: (page: ReactNode, onPop?: () => unknown) => push(page, "", onPop), pop };
+  const choices = new api.Cache({ namespace: "$dropdowns" });
+  const fields = new api.Cache({ namespace: "$fields" });
+  const drafts = new api.Cache({ namespace: "$drafts" });
+  const fieldKey = (id: string) => `${api.environment.commandName}:${id}`;
+  const remembered = {
+    recall: (id: string) => unpack(fields.get(fieldKey(id))),
+    keep: (values: Props) => { for (const [id, value] of Object.entries(pack(values))) fields.set(fieldKey(id), value); },
+  };
+  const Form = createForm(remembered);
   function Dropdown(props: Props) {
     const key = `${api.environment.commandName}:${props.id ?? props.tooltip}`;
-    const [stored] = useState<Value>(() => props.storeValue && props.value === undefined ? remembered.get(key) : undefined);
+    const [stored] = useState<Value>(() => props.storeValue && props.value === undefined ? choices.get(key) : undefined);
     const [value, setValue] = useState<Value>(stored ?? props.defaultValue);
     useEffect(() => {
       if (stored !== undefined && stored !== props.defaultValue) props.onChange?.(stored);
     }, []);
     const onChange = (next: Value) => {
       setValue(next);
-      if (props.storeValue) remembered.set(key, next);
+      if (props.storeValue) choices.set(key, next);
       props.onChange?.(next);
     };
     return h("dropdown", { ...props, value: props.value ?? value, onChange });
@@ -448,8 +576,8 @@ export function createViews(
   const Action = Object.assign(BaseAction, {
     SubmitForm,
     Style: { Regular: "regular", Destructive: "destructive" },
-    Push: ({ target, onPush, ...props }: Props) => h(BaseAction, {
-      ...props, onAction: () => { push(target); onPush?.(); },
+    Push: ({ target, onPush, onPop, ...props }: Props) => h(BaseAction, {
+      ...props, onAction: () => { push(target, "", onPop); onPush?.(); },
     }),
     CopyToClipboard: nativeAction("Copy to Clipboard", "CopyClipboard", async ({ content, onCopy, concealed, transient }) => {
       await api.Clipboard.copy(content, { concealed, transient });
@@ -490,10 +618,13 @@ export function createViews(
     const root = screen.children[0];
     switch (request.op) {
       case "confirm":
+      case "toast":
       case "auth": return;
       case "select": return select(request.index);
       case "more": return loadMore();
       case "back":
+        // Leaving by hand ends the command, and the buttons of its toast with it.
+        if (stack.length <= 1) offers.offer([]);
         pop();
         break;
       case "choose": {
@@ -512,18 +643,19 @@ export function createViews(
         const row = screen.ids?.indexOf(`form-action-${request.action}`) ?? -1;
         const action = screen.actions?.[row]?.[0];
         if (!action) return publish("Action not available.");
-        await flush(() => action.onAction());
+        await flush(() => perform(action));
         break;
       }
       case "search":
         screen.text = text(request.text);
+        screen.typed = [...screen.typed?.slice(-20) ?? [], { text: screen.text, at: Date.now() }];
         screen.selected = undefined;
         await flush(() => root?.props.onSearchTextChange?.(screen.text));
         break;
       case "action": {
         const action = screen.actions?.[request.index]?.[request.action ?? 0];
-        if (!action?.onAction) return publish("Action not available.");
-        await flush(() => action.onAction());
+        if (!action?.onAction && !action?.submenu) return publish("Action not available.");
+        await flush(() => perform(action));
       }
     }
     update();
@@ -554,7 +686,11 @@ export function createViews(
         .catch((error) => publish(signInCancelled(error) ? "Sign-in was cancelled." : explain(error) ?? "Extension action failed."))
         .finally(() => { running--; sayGoodbye(); });
     },
-    start(Command: ComponentType<Value>, props: object) { push(h(Command, props)); },
+    start(Command: ComponentType<Value>, props: object) {
+      const draft = drafts.get(api.environment.commandName);
+      const draftValues = typeof draft === "string" ? Object.fromEntries(Object.entries(JSON.parse(draft)).map(([id, value]) => [id, unpack(value)])) : undefined;
+      push(h(Command, { ...props, ...(draftValues && { draftValues }) }));
+    },
   };
 }
 export type Views = ReturnType<typeof createViews>;

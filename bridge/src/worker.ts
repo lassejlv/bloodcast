@@ -10,19 +10,20 @@ import { Thrown, makeBoundary } from "./boundary.ts";
 import { Files } from "./files.ts";
 import { Keyring } from "./keyring.ts";
 import { oldNames } from "./legacy.ts";
-import { answered } from "./line.ts";
+import { answered, endWhenIdle } from "./line.ts";
 import { load } from "./load.ts";
-import type { Theme } from "./markup.ts";
+import { type Theme, createMarkup } from "./markup.ts";
 import { createNative, getSelectedFinderItems, open, selection } from "./native.ts";
 import { Network } from "./network.ts";
 import type { Value } from "./nodes.ts";
 import { createOAuth } from "./oauth.ts";
 import { configure } from "./preferences.ts";
 import { Processes } from "./processes.ts";
-import { type FrontApp, Job, Launcher, type WorkerMessage, WorkerRequest } from "./protocol.ts";
+import { type FrontApp, Job, Launcher, type Snapshot, type WorkerMessage, WorkerRequest } from "./protocol.ts";
 import { reason } from "./reason.ts";
 import { runnable } from "./receipts.ts";
 import { isUnset, openStorage } from "./state.ts";
+import { createOffers, type Choice } from "./toasts.ts";
 import { secretStore } from "./tokens.ts";
 import { type Views, createViews, signInCancelled } from "./views.ts";
 
@@ -102,13 +103,29 @@ interface AlertOptions {
   readonly message?: unknown;
   readonly primaryAction?: AlertAction;
   readonly dismissAction?: AlertAction;
+  readonly icon?: unknown;
+  readonly rememberUserChoice?: unknown;
+}
+
+interface ToastAction {
+  readonly title?: unknown;
+  readonly onAction?: (toast: unknown) => unknown;
 }
 
 interface ToastOptions {
   readonly style?: unknown;
   readonly title?: unknown;
   readonly message?: unknown;
+  readonly primaryAction?: ToastAction | undefined;
+  readonly secondaryAction?: ToastAction | undefined;
 }
+
+interface HUDOptions extends ToastOptions {
+  readonly popToRootType?: unknown;
+}
+
+const choicesOf = ({ primaryAction, secondaryAction }: ToastOptions, toast?: unknown): Choice[] =>
+  [primaryAction, secondaryAction].flatMap((action) => action?.title ? [{ title: String(action.title), run: () => action.onAction?.(toast) }] : []);
 
 /** What handles the messages that come after the job. */
 let receive: (request: WorkerRequest) => void = () => {};
@@ -148,7 +165,7 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     ownerOrAuthorName: manifest.owner ?? manifest.author, textSize: "medium",
     canAccess: (value: unknown) => value === ai.api && !background, raycastVersion: "0.0.0",
   };
-  const confirmation = slot<boolean>();
+  const confirmation = slot<{ readonly accepted: boolean; readonly remember: boolean }>();
   const signedIn = slot<string>();
   const launched = slot<Extract<WorkerRequest, { op: "launched" }>>();
   const selected = slot<string>(true);
@@ -157,7 +174,8 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   let shown: Views | undefined;
   receive = (request) => {
     switch (request.op) {
-      case "confirm": confirmation.answer(request.accepted === true); break;
+      case "confirm": confirmation.answer({ accepted: request.accepted === true, remember: request.remember === true }); break;
+      case "toast": offers.answer(request.action); break;
       case "auth": signedIn.answer(request.url ?? ""); break;
       case "launched": launched.answer(request); break;
       case "ai": ai.receive(request); break;
@@ -179,12 +197,27 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     return { ...app, ...(bundleId && { bundleId }) };
   });
 
-  const confirm = Effect.fn("Api.confirm")(function* ({ title, message = "", primaryAction }: AlertOptions) {
+  /** Answers a person asked to keep, by command and question. */
+  const answers = new storage.Cache({ namespace: "$alerts" });
+  const markup = createMarkup(assets, theme);
+  const confirm = Effect.fn("Api.confirm")(function* ({
+    title, message = "", primaryAction, dismissAction, icon, rememberUserChoice,
+  }: AlertOptions) {
     if (background) return false;
-    return yield* confirmation.ask({
+    const key = JSON.stringify([command.name, String(title), String(message)]);
+    if (rememberUserChoice) {
+      const kept = answers.get(key);
+      if (typeof kept === "boolean") return kept;
+    }
+    const image = markup.image(icon);
+    const { accepted, remember } = yield* confirmation.ask({
       topic: "confirm", title: String(title), message: String(message),
       text: primaryAction?.title ?? "Confirm", style: primaryAction?.style,
+      ...(dismissAction?.title && { cancel: String(dismissAction.title) }),
+      ...(image && { icon: JSON.stringify(image) }), ...(rememberUserChoice ? { remember: true } : {}),
     });
+    if (rememberUserChoice && remember) answers.set(key, accepted);
+    return accepted;
   });
 
   const launchCommand = Effect.fn("Api.launchCommand")(function* ({
@@ -215,14 +248,23 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   let message = "";
   let style: string | undefined;
   let live: NodeJS.Timeout | undefined;
+  let buttons: ReadonlyArray<string> | undefined;
   let views: Views | undefined;
-  const notify = (text: string, kind?: string) => {
+  const offers = createOffers(boundary, (error) => notify(explain(error) ?? "Extension action failed.", "failure"));
+  const notify = (text: string, kind?: string, choices: ReadonlyArray<Choice> = []) => {
     if (background) return;
-    if (views) return views.notify(text, kind);
+    if (views) return views.notify(text, kind, choices);
     message = text;
     style = kind;
+    buttons = offers.offer(choices);
     clearTimeout(live);
-    live = setTimeout(() => post({ topic: "toast", message, style }), 100);
+    live = setTimeout(() => post({ topic: "toast", message, style, buttons }), 100);
+  };
+  /** Ends a command without a page, which stays for as long as somebody can choose a button on its toast. */
+  const finish = (last: Snapshot) => {
+    const working = offers.open();
+    post(working ? { ...last, working } : last);
+    if (working) endWhenIdle();
   };
   class Toast {
     static readonly Style = { Success: "SUCCESS", Failure: "FAILURE", Animated: "ANIMATED" };
@@ -230,15 +272,20 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     #style: unknown;
     #title: unknown;
     #message: unknown;
-    constructor({ style, title, message, ...rest }: ToastOptions) {
+    #primaryAction: ToastAction | undefined;
+    #secondaryAction: ToastAction | undefined;
+    constructor({ style, title, message, primaryAction, secondaryAction, ...rest }: ToastOptions) {
       Object.assign(this, rest);
       this.#style = style;
       this.#title = title;
       this.#message = message;
+      this.#primaryAction = primaryAction;
+      this.#secondaryAction = secondaryAction;
     }
     async show() {
       this.visible = true;
-      notify([this.title, this.message].filter(Boolean).join(": "), String(this.style ?? "success").toLowerCase());
+      const text = [this.title, this.message].filter(Boolean).join(": ");
+      notify(text, String(this.style ?? "success").toLowerCase(), choicesOf(this, this));
     }
     async hide() {
       this.visible = false;
@@ -251,6 +298,10 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     get title() { return this.#title; }
     set message(value: unknown) { this.#message = value; this.#changed(); }
     get message() { return this.#message; }
+    set primaryAction(value: ToastAction | undefined) { this.#primaryAction = value; this.#changed(); }
+    get primaryAction() { return this.#primaryAction; }
+    set secondaryAction(value: ToastAction | undefined) { this.#secondaryAction = value; this.#changed(); }
+    get secondaryAction() { return this.#secondaryAction; }
   }
   async function showToast(style: unknown, title?: unknown, description?: unknown) {
     const toast = new Toast(typeof style === "object" && style !== null ? style : { style, title, message: description });
@@ -286,11 +337,14 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     updateCommandMetadata: async ({ subtitle }: { readonly subtitle?: unknown } = {}) => {
       post({ topic: "subtitle", subtitle: subtitle == null ? "" : String(subtitle) });
     },
-    showHUD: async (title: unknown) => notify(String(title)),
+    async showHUD(title: unknown, options: HUDOptions = {}) {
+      notify(String(title), undefined, choicesOf(options));
+      await api.closeMainWindow(options);
+    },
     Toast,
     showToast,
     PopToRootType: { Default: "default", Immediate: "immediate", Suspended: "suspended" },
-    closeMainWindow: async () => { hide = true; },
+    closeMainWindow: async (_options?: { readonly popToRootType?: unknown }) => { hide = true; },
     popToRoot: async () => {},
     clearSearchBar: async () => {},
     async confirmAlert(options: AlertOptions) {
@@ -306,7 +360,7 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   let rendered: Value;
   const addOldNames = () => Object.defineProperties(api, Object.getOwnPropertyDescriptors(oldNames(api, (element) => { rendered = element; })));
   const addViews = () => {
-    const made = createViews(api, post, end, explain);
+    const made = createViews(api, post, end, { explain, offers });
     Object.assign(api, made.components, { closeMainWindow: made.closeMainWindow, popToRoot: made.popToRoot, clearSearchBar: made.clearSearchBar });
     return made;
   };
@@ -315,8 +369,9 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     shown = page;
   };
   const preferences = (page: Views) => configure(settings, {
-    ...page.components, showHUD: api.showHUD,
+    ...page.components, say: (text) => notify(text),
     showFailure: (title) => showToast({ style: Toast.Style.Failure, title }),
+    forgetAnswers: answers.isEmpty ? undefined : () => answers.clear(),
     resume: job.resume ? () => post({ topic: "resume" }) : undefined,
   }, boundary);
   const openPreferences = async () => {
@@ -328,7 +383,7 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
 
   const bar = command.mode === "menu-bar" && !job.configure;
   // Shared code can name these components even though only the menu bar is drawn.
-  if (bar) Object.assign(api, createViews(api, post, end).components);
+  if (bar) Object.assign(api, createViews(api, post, end, { explain, offers }).components);
   if (command.mode === "view" || job.configure) views = addViews();
   if (views && job.configure) return present(views, yield* preferences(views), {});
   addOldNames();
@@ -349,13 +404,13 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   if (views) return present(views, Command, props);
   if (bar) {
     const element: ReactElement = h(Command, props);
-    return createBar(post, end, {
+    return createBar((sent) => sent.topic === undefined ? finish(sent) : post(sent), end, {
       assets, theme, fallbackIcon: command.icon ?? manifest.icon, live: job.live, right: job.right, explain,
     }).start(element, job.pick);
   }
   yield* Effect.tryPromise({ try: async () => Command(props), catch: (cause) => new Thrown({ cause }) });
   clearTimeout(live);
-  if (!views) post({ hide, message, style: style === "animated" ? undefined : style, done: true });
+  if (!views) finish({ hide, message, style: style === "animated" ? undefined : style, buttons, done: true });
 });
 
 /** Ends the command with an error. */

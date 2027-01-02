@@ -32,23 +32,35 @@ static void present(Preferences *window) {
     bringForward(window);
 }
 
-uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, size_t ml, const uint8_t *verb, size_t vl, uint32_t destructive) {
+uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, size_t ml, const uint8_t *verb, size_t vl,
+                    const uint8_t *no, size_t nl, const uint8_t *picture, size_t pl, uint32_t flags) {
     @autoreleasepool {
+        BOOL destructive = flags & 1, remember = flags & 2;
         app.confirming = YES;
         NSWindow *before = NSApp.keyWindow;
         NSAlert *alert = [NSAlert new];
         alert.messageText = str(title, tl);
         alert.informativeText = str(message, ml);
         NSButton *accept = [alert addButtonWithTitle:str(verb, vl)];
-        NSButton *cancel = [alert addButtonWithTitle:@"Cancel"];
+        NSButton *cancel = [alert addButtonWithTitle:str(no, nl)];
         cancel.keyEquivalent = @"\e";
         if (destructive) {
             accept.hasDestructiveAction = YES;
             accept.keyEquivalent = @"";
         }
+        if (remember) {
+            alert.showsSuppressionButton = YES;
+            alert.suppressionButton.title = @"Don’t ask again";
+        }
+        NSDictionary *source = pl ? [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:picture length:pl] options:0 error:nil] : nil;
+        if ([source isKindOfClass:NSDictionary.class]) {
+            NSColor *tint = viewColor(source[@"tint"]) ?: (isSymbol(source) ? NSColor.labelColor : nil);
+            loadPicture(source, 48, ^(NSImage *image) { if (image) alert.icon = tinted(image, tint); });
+        }
         [NSApp activate];
         alert.window.level = NSModalPanelWindowLevel;
-        BOOL accepted = [alert runModal] == NSAlertFirstButtonReturn;
+        uint32_t accepted = [alert runModal] == NSAlertFirstButtonReturn;
+        if (remember && alert.suppressionButton.state == NSControlStateValueOn) accepted |= 2;
         if (app.shown) [app.window makeKeyAndOrderFront:nil];
         else if (before.visible) [before makeKeyWindow];
         app.confirming = NO;

@@ -46,20 +46,25 @@ void bc_front(void) {
 }
 
 uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, size_t ml,
-                    const uint8_t *verb, size_t vl, uint32_t destructive) {
-    wchar_t *heading = wide(title, tl), *body = wide(message, ml), *action = wide(verb, vl);
-    TASKDIALOG_BUTTON button = {100, action};
+                    const uint8_t *verb, size_t vl, const uint8_t *no, size_t nl,
+                    const uint8_t *picture, size_t pl, uint32_t flags) {
+    BOOL destructive = flags & 1, quiet = FALSE;
+    wchar_t *heading = wide(title, tl), *body = wide(message, ml), *action = wide(verb, vl), *cancel = wide(no, nl);
+    HICON icon = pl ? picture_icon(picture, pl, px(32)) : NULL;
+    // A button that says what the system's Cancel does takes its place.
+    TASKDIALOG_BUTTON buttons[] = {{100, action}, {IDCANCEL, cancel}};
     TASKDIALOGCONFIG config = {.cbSize = sizeof config, .hwndParent = ui.window,
-        .dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW,
-        .dwCommonButtons = TDCBF_CANCEL_BUTTON, .pszWindowTitle = L"Cuebar",
-        .pszMainInstruction = heading, .pszContent = body, .pButtons = &button, .cButtons = 1,
-        .nDefaultButton = destructive ? IDCANCEL : 100};
-    if (destructive) config.pszMainIcon = TD_WARNING_ICON;
+        .dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW | (icon ? TDF_USE_HICON_MAIN : 0),
+        .pszWindowTitle = L"Cuebar", .pszMainInstruction = heading, .pszContent = body,
+        .pButtons = buttons, .cButtons = ARRAYSIZE(buttons), .nDefaultButton = destructive ? IDCANCEL : 100,
+        .pszVerificationText = flags & 2 ? L"Don’t ask again" : NULL};
+    if (icon) config.hMainIcon = icon;
+    else if (destructive) config.pszMainIcon = TD_WARNING_ICON;
     typedef HRESULT (WINAPI *TaskDialogFn)(const TASKDIALOGCONFIG *, int *, int *, BOOL *);
     TaskDialogFn show = (TaskDialogFn)GetProcAddress(GetModuleHandleW(L"comctl32.dll"), "TaskDialogIndirect");
     int choice = IDCANCEL;
     ui.confirming = TRUE;
-    if (heading && body && action && (!show || FAILED(show(&config, &choice, NULL, NULL)))) {
+    if (heading && body && action && cancel && (!show || FAILED(show(&config, &choice, NULL, &quiet)))) {
         UINT style = MB_OKCANCEL | (destructive ? MB_ICONWARNING | MB_DEFBUTTON2 : 0);
         choice = MessageBoxW(ui.window, body, heading, style) == IDOK ? 100 : IDCANCEL;
     }
@@ -68,7 +73,9 @@ uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, siz
     free(heading);
     free(body);
     free(action);
-    return choice == 100;
+    free(cancel);
+    if (icon) DestroyIcon(icon);
+    return (choice == 100) | (quiet ? 2 : 0);
 }
 
 void saveNote(void) {

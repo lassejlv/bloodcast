@@ -325,16 +325,26 @@ pub(crate) fn event_loop(s: &mut State) {
         }
         present_toast(s);
         if let Some(question) = s.question.take() {
-            let accepted = native::confirm(
+            let cancel = if question.cancel.is_empty() {
+                "Cancel"
+            } else {
+                &question.cancel
+            };
+            let answer = native::ask(
                 question.title.as_bytes(),
                 question.message.as_bytes(),
                 question.verb.as_bytes(),
-                flag(question.destructive),
-            ) == 1;
-            s.outbox.push(format!(
-                r#"{{"op":"confirm","id":{},"accepted":{accepted}}}"#,
-                json!(question.id)
-            ));
+                cancel.as_bytes(),
+                dialog_icon(&question.icon).as_bytes(),
+                flag(question.destructive) | flag(question.remember) << 1,
+            );
+            s.outbox.push(
+                json!({
+                    "op": "confirm", "id": question.id,
+                    "accepted": answer & 1 != 0, "remember": answer & 2 != 0,
+                })
+                .to_string(),
+            );
         }
     }
 }
@@ -383,6 +393,17 @@ fn answer_extensions(s: &mut State, input: &mut [u8]) {
             missing_selection(s);
         }
     }
+}
+
+/// GTK shows files. The other systems read the whole description.
+fn dialog_icon(icon: &str) -> String {
+    if !cfg!(target_os = "linux") {
+        return icon.to_owned();
+    }
+    serde_json::from_str::<serde_json::Value>(icon)
+        .ok()
+        .and_then(|icon| icon["file"].as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 /// Tells an extension about the app behind the launcher, which comes as a name, a path, a bundle
@@ -525,6 +546,7 @@ pub(crate) fn tidy(s: &mut State) {
 
 pub(crate) fn host_error(s: &mut State) {
     s.outbox.clear();
+    s.toast_owner = None;
     s.tasks = false;
     s.listing = false;
     s.store_busy = false;

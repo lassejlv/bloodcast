@@ -38,7 +38,14 @@ mod ffi {
         pub(super) fn bc_focus(index: u32) -> u32;
         pub(super) fn bc_show(visible: u32);
         pub(super) fn bc_compact(on: u32);
-        pub(super) fn bc_toast(tone: u32, text: *const u8, text_len: usize);
+        pub(super) fn bc_toast(
+            tone: u32,
+            text: *const u8,
+            text_len: usize,
+            buttons: *const u8,
+            buttons_len: usize,
+            serial: u32,
+        );
         pub(super) fn bc_settings(
             light: u32,
             glass: u32,
@@ -57,7 +64,11 @@ mod ffi {
             message_len: usize,
             verb: *const u8,
             verb_len: usize,
-            destructive: u32,
+            cancel: *const u8,
+            cancel_len: usize,
+            icon: *const u8,
+            icon_len: usize,
+            flags: u32,
         ) -> u32;
         pub(super) fn bc_welcome(
             flags: u32,
@@ -298,8 +309,18 @@ pub(crate) fn compact(on: u32) {
     native!(bc_compact(on));
 }
 
-pub(crate) fn toast(tone: u32, text: &[u8]) {
-    native!(bc_toast(tone, text.as_ptr(), text.len()));
+/// Shows a toast, or takes it away when there's no text. `buttons` has up to two titles, one per
+/// line. Event 61 reports a click on one of them as `serial << 2 | index`, and the end of a toast with
+/// buttons as `serial << 2 | 3`.
+pub(crate) fn toast(tone: u32, text: &[u8], buttons: &[u8], serial: u32) {
+    native!(bc_toast(
+        tone,
+        text.as_ptr(),
+        text.len(),
+        buttons.as_ptr(),
+        buttons.len(),
+        serial,
+    ));
 }
 
 pub(crate) fn settings(
@@ -327,6 +348,21 @@ pub(crate) fn editor(content: &[u8], fresh: u32) {
 }
 
 pub(crate) fn confirm(title: &[u8], message: &[u8], verb: &[u8], destructive: u32) -> u32 {
+    ask(title, message, verb, b"Cancel", b"", destructive)
+}
+
+/// Asks with a picture and two buttons of its own. Bit 0 of `flags` is for something destructive, and
+/// bit 1 offers not to ask again. The answer has bit 0 for yes, and bit 1 for not asking again.
+///
+/// The picture is JSON, and on Linux the path of a file.
+pub(crate) fn ask(
+    title: &[u8],
+    message: &[u8],
+    verb: &[u8],
+    cancel: &[u8],
+    icon: &[u8],
+    flags: u32,
+) -> u32 {
     native!(bc_confirm(
         title.as_ptr(),
         title.len(),
@@ -334,7 +370,11 @@ pub(crate) fn confirm(title: &[u8], message: &[u8], verb: &[u8], destructive: u3
         message.len(),
         verb.as_ptr(),
         verb.len(),
-        destructive,
+        cancel.as_ptr(),
+        cancel.len(),
+        icon.as_ptr(),
+        icon.len(),
+        flags,
     ))
 }
 

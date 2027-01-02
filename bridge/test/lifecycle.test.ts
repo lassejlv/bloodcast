@@ -26,8 +26,8 @@ test("work after closing the window finishes, whether the action waits for it or
     await page();
     act(action);
     assert.deepEqual(await done(), { done: true, hide: true, message: "", view: undefined });
-    if (name === "waited") assert.deepEqual(await topic("notice"), { topic: "notice", message: "Saved", style: "success", view: undefined });
-    if (name === "failed") assert.deepEqual(await topic("notice"), { topic: "notice", message: "The player is gone", style: "failure", view: undefined });
+    if (name === "waited") assert.deepEqual(await topic("notice"), { topic: "notice", id: `sample/player#${action + 1}`, message: "Saved", style: "success", view: undefined });
+    if (name === "failed") assert.deepEqual(await topic("notice"), { topic: "notice", id: `sample/player#${action + 1}`, message: "The player is gone", style: "failure", view: undefined });
     assert.equal(await written(file(name)), "done");
     await topic("rest");
   }

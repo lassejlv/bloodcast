@@ -111,6 +111,12 @@ pub(crate) struct State {
     pub(crate) tone: Tone,
     pub(crate) notified: bool,
     pub(crate) parked: bool,
+    /// The buttons of the toast, the command that runs them and whether that command is gone.
+    pub(crate) toast_buttons: Vec<String>,
+    pub(crate) toast_owner: Option<String>,
+    pub(crate) toast_orphaned: bool,
+    /// Counts toasts, so a click on an old one never reaches a new one.
+    pub(crate) toast_serial: u16,
     pub(crate) expanded: bool,
     pub(crate) plugin: String,
     pub(crate) view: ExtensionView,
@@ -262,6 +268,10 @@ impl Default for State {
             tone: Tone::Info,
             notified: false,
             parked: false,
+            toast_buttons: Vec::new(),
+            toast_owner: None,
+            toast_orphaned: false,
+            toast_serial: 0,
             expanded: false,
             plugin: String::new(),
             view: ExtensionView::default(),

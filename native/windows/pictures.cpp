@@ -577,3 +577,8 @@ HICON iconOf(const Source &source, int side, Rgba plain) {
     DeleteObject(image);
     return icon;
 }
+
+HICON picture_icon(const uint8_t *json, size_t len, int side) {
+    Source source = sourceFrom(JsonReader(json, len).read());
+    return source ? iconOf(source, side, colorOf(GetSysColor(COLOR_WINDOWTEXT))) : nullptr;
+}

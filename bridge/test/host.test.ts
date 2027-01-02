@@ -88,7 +88,7 @@ test("no-view runs receive arguments and preferences, share durable storage and 
   }, { preferences: [{ name: "prefix", default: "Default" }, { name: "suffix", default: "!" }] });
   write("state/sample/preferences.json", '{"prefix":"Hello " }');
   assert.deepEqual(await send({ op: "run", id: "sample/run", args: { input: "world" } }),
-    { done: true, message: "Saved" });
+    { done: true, hide: true, message: "Saved" });
   assert.deepEqual(await send({ op: "run", id: "sample/read" }),
     { done: true, message: "Value: Hello world!", style: "success" });
   const failure = await send({ op: "run", id: "sample/fail" });
@@ -118,7 +118,7 @@ test("getApplications exposes installed Mac apps and filters handlers for files 
   const result = await send({ op: "run", id: "sample/apps", args: { file: path.join(dir, "sample file.rtf") } });
 
   // #then
-  assert.deepEqual(result, { done: true, message: JSON.stringify([
+  assert.deepEqual(result, { done: true, hide: true, message: JSON.stringify([
     "TextEdit", "/System/Applications/TextEdit.app", ["com.apple.TextEdit"], ["com.apple.Safari"],
   ]) });
 });

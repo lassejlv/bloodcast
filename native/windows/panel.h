@@ -50,9 +50,11 @@ enum { TimerMotion = 3, TimerToastMotion = 4 };
 extern struct Panel {
     HWND window, query, back, filter, list, detail, status, primary, actions, heading, metadata, previous;
     HWND dialog, note, hintLabel, picture, grid, brand, toast, page;
-    wchar_t *toastText;
-    uint32_t toastTone;
-    int toastStep;
+    wchar_t *toastText, *toastChoices[2];
+    uint32_t toastTone, toastSerial;
+    int toastStep, toastHover;
+    // Whether the app still waits to hear about the buttons of the toast.
+    BOOL toastOffers;
     HIMAGELIST gridImages;
     UINT editorKind;
     int columns, cellWidth;

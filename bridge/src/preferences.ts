@@ -11,9 +11,11 @@ import type { Views } from "./views.ts";
 
 /** What the settings page uses of the API. */
 export interface PreferencesApi extends Pick<Views["components"], "Form" | "ActionPanel" | "Action" | "Detail" | "useNavigation"> {
-  readonly showHUD: (title: string) => Promise<void>;
+  readonly say: (text: string) => void;
   /** Shows why saving failed. */
   readonly showFailure: (message: string) => Promise<unknown>;
+  /** Asks the questions again that the person didn't want to see anymore, when there are any. */
+  readonly forgetAnswers?: (() => void) | undefined;
   /** Starts the command that was waiting for its settings. */
   readonly resume?: (() => void) | undefined;
 }
@@ -22,7 +24,7 @@ export interface PreferencesApi extends Pick<Views["components"], "Form" | "Acti
 export const configure = Effect.fn("Preferences.make")(function* (
   context: SettingsContext, api: PreferencesApi, boundary: Boundary<Files | Keyring | Network>,
 ) {
-  const { Form, ActionPanel, Action, Detail, useNavigation, resume } = api;
+  const { Form, ActionPanel, Action, Detail, useNavigation, resume, forgetAnswers } = api;
   const { fields, save } = yield* preferenceData(context);
   const tokens = yield* tokenStore(context.remember ? context.folder : undefined);
   const controls: Readonly<Record<string, ComponentType<Value>>> = {
@@ -40,14 +42,14 @@ export const configure = Effect.fn("Preferences.make")(function* (
         return api.showFailure(error instanceof Error ? error.message : String(error));
       }
       if (resume) return resume();
-      await api.showHUD("Preferences saved");
+      api.say("Preferences saved");
       pop();
       return undefined;
     }
     async function logOut(id: string, token: Token, name: string) {
       await boundary.promise(tokens.remove(id));
       boundary.start(revoke(token));
-      await api.showHUD(`Logged out of ${name}`);
+      api.say(`Logged out of ${name}`);
       pop();
     }
     const logouts = tokens.entries().map(([id, token]) => {
@@ -57,8 +59,16 @@ export const configure = Effect.fn("Preferences.make")(function* (
         onAction: () => logOut(id, token, name),
       });
     });
+    const extras = [...logouts, ...(forgetAnswers ? [h(Action, {
+      key: "$answers", title: "Reset Confirmation Dialogs", icon: "raycast://icons/ArrowCounterClockwise",
+      onAction: () => {
+        forgetAnswers();
+        api.say("Confirmation dialogs are back");
+        pop();
+      },
+    })] : [])];
     if (!fields.length) {
-      return h(Detail, { markdown: "No preferences for this command.", actions: logouts.length && h(ActionPanel, null, logouts) });
+      return h(Detail, { markdown: "No preferences for this command.", actions: extras.length && h(ActionPanel, null, extras) });
     }
     const rows = fields.flatMap((field) => {
       const { id, title, name, scope, placeholder, description, label, value, required, secret } = field;
@@ -73,8 +83,8 @@ export const configure = Effect.fn("Preferences.make")(function* (
       }, options)];
     });
     const editable = rows.length;
-    const action = (editable || logouts.length) && h(ActionPanel, null,
-      editable ? h(Action.SubmitForm, { title: resume ? "Save and Continue" : "Save Preferences", onSubmit: submit }) : null, logouts);
+    const action = (editable || extras.length) && h(ActionPanel, null,
+      editable ? h(Action.SubmitForm, { title: resume ? "Save and Continue" : "Save Preferences", onSubmit: submit }) : null, extras);
     if (resume) {
       rows.unshift(h(Form.Description, { key: "setup", text: `${context.command.title ?? context.command.name} needs a few settings before it can run.` }));
     }

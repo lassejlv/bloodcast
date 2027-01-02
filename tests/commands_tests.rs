@@ -104,6 +104,18 @@ fn an_extension_can_replace_what_is_typed() {
 }
 
 #[test]
+fn an_extension_can_move_the_cursor_to_a_row() {
+    let mut s = running();
+    let rows = r#""items":[{"id":"name","title":"Name"},{"id":"kind","title":"Kind"}]"#;
+    receive(&mut s, &format!("{{{rows}}}"));
+    s.selected = 1;
+    receive(&mut s, &format!("{{{rows},\"selected\":0}}"));
+    assert_eq!(s.selected, 1);
+    receive(&mut s, &format!("{{{rows},\"selected\":0,\"jump\":true}}"));
+    assert_eq!(s.selected, 0);
+}
+
+#[test]
 fn concealed_copies_wait_for_the_clipboard_apart_from_files() {
     let mut s = running();
     receive(&mut s, r#"{"topic":"copy","text":"hunter2"}"#);
