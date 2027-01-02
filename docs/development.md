@@ -44,9 +44,19 @@ clang -fobjc-arc -framework Foundation tests/macos/GuidePlacementTests.m -o /tmp
 On Ubuntu:
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-3-dev libx11-dev libglib2.0-bin
+sudo apt install build-essential pkg-config libgtk-3-dev libjson-glib-dev libsoup-3.0-dev libx11-dev libglib2.0-bin
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
 cargo run
+```
+
+Built-in extension icons come from the system's symbolic icons, so keep `adwaita-icon-theme` and `librsvg2-common` installed, also next to another theme. WebP pictures need `webp-pixbuf-loader`.
+
+The native code has its own tests, which need a display:
+
+```sh
+cc tests/linux/extension_tests.c native/linux/*.c -lm -o /tmp/cuebar-extension \
+  $(pkg-config --cflags --libs gtk+-3.0 json-glib-1.0 libsoup-3.0 x11)
+CUEBAR_ASSETS=$PWD xvfb-run -a /tmp/cuebar-extension
 ```
 
 Extensions that use the clipboard need `xclip` or `wl-clipboard`. Reading text from images needs `tesseract-ocr`.

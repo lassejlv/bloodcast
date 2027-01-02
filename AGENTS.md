@@ -28,7 +28,7 @@ See [docs/development.md](docs/development.md) for system packages, the bridge t
 - **Native view**: a file in `native/<system>`, listed in `build.rs`. A function Rust calls needs a declaration in `src/app/native.rs` and a version on every system, or a `cfg` there.
 - **Extension API**: the `api` object in `bridge/src/worker.ts`. Components are in `views.ts`, `forms.ts` and `bars.ts`. Messages are declared in `bridge/src/protocol.ts`, and the app reads them in `src/extensions/protocol.rs`. Extensions get promises and plain errors, never Effects, which is what `boundary.ts` is for.
 - **Bridge service**: files, the network, the keyring and other programs are only reached through `files.ts`, `network.ts`, `keyring.ts` and `processes.ts`, so tests can replace them. Import Effect as `effect/<Module>`, because the `effect` barrel slows down every command when the bridge runs from source.
-- **Test**: `tests/<topic>_tests.rs`, declared in `src/main.rs` so it can reach private code. Bridge tests are `bridge/test/<topic>.test.ts`, native Mac tests `tests/macos`.
+- **Test**: `tests/<topic>_tests.rs`, declared in `src/main.rs` so it can reach private code. Bridge tests are `bridge/test/<topic>.test.ts`, native Mac tests `tests/macos`, native Linux tests `tests/linux`.
 
 ## Paths installed apps rely on
 

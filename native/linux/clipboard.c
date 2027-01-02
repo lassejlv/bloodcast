@@ -138,8 +138,6 @@ uint32_t bc_copied(void) {
     return !clipboard_watch || clipboard_dirty || !gdk_display_supports_selection_notification(gdk_display_get_default());
 }
 
-void bc_tidy(void) {}
-
 uint32_t bc_rich(uint8_t *out, size_t cap) {
     GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
     pending_text = GDK_NONE;

@@ -75,6 +75,14 @@ test("lists describe sections, icons, accessories, shortcuts and the filter", { 
   assert.equal(chosen.view.items[0].subtitle, "open");
 });
 
+test("a shortcut for each system uses the one for this system", () => {
+  const { shortcut } = createMarkup("/", "dark");
+  const both = { macOS: { modifiers: ["cmd", "ctrl"], key: "d" }, Windows: { modifiers: ["ctrl", "shift"], key: "d" } };
+  // Linux keyboards have the keys of a PC.
+  assert.deepEqual(shortcut(both), process.platform === "darwin" ? both.macOS : both.Windows);
+  assert.deepEqual(shortcut({ modifiers: ["cmd"], key: "r" }), { modifiers: ["cmd"], key: "r" });
+});
+
 test("split lists send the selected detail, report selection and load more pages", { timeout: 6000 }, async (t) => {
   const list = command(t, `
     import { useState } from "react";

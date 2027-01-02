@@ -3,7 +3,8 @@
 #include <string.h>
 
 static GtkWidget *store_row;
-uint32_t layout;
+uint32_t layout, selected_item;
+static unsigned int columns;
 static gboolean has_preview;
 static gboolean scroll_pending;
 
@@ -153,7 +154,7 @@ void bc_layout(uint32_t mode, const uint8_t *title, size_t tl, const uint8_t *pr
     gtk_widget_show(detail);
     layout = mode;
     if (mode == 3) {
-        unsigned int columns = ml == 1 && *meta >= '2' && *meta <= '8' ? *meta - '0' : 4;
+        columns = ml == 1 && *meta >= '2' && *meta <= '8' ? *meta - '0' : 4;
         gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(grid), columns);
         gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(grid), columns);
     }
@@ -253,6 +254,11 @@ void bc_row(uint32_t index, const uint8_t *group, size_t glen, const uint8_t *ti
     gtk_widget_set_can_focus(row, FALSE);
     if (glen) g_object_set_data_full(G_OBJECT(row), "group", string(group, glen), g_free);
     g_object_set_data(G_OBJECT(row), "index", GUINT_TO_POINTER(index));
+    if (tile ? extension_tile(row, index, columns) : extension_row(row, index)) {
+        gtk_widget_show_all(row);
+        gtk_container_add(GTK_CONTAINER(tile ? grid : list), row);
+        return;
+    }
     GtkWidget *box = gtk_box_new(tile ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, tile ? 9 : 8);
     gtk_container_add(GTK_CONTAINER(row), box);
     g_autofree char *path = string(icon, ilen);
@@ -324,6 +330,7 @@ void bc_accessory(uint32_t index, const uint8_t *avatar, size_t alen) {
 
 void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen,
             const uint8_t *text, size_t dlen, uint32_t loading) {
+    selected_item = selected;
     if (store_mark) gtk_widget_set_visible(store_mark, layout == 1);
     gtk_widget_set_visible(gtk_widget_get_parent(status_label), slen != 0);
     set_text(status_label, status, slen);
@@ -387,6 +394,14 @@ void bc_select(uint32_t selected, const uint8_t *status, size_t slen, const uint
     bc_end(selected, status, slen, action, alen, NULL, 0, 0);
 }
 
+static gboolean menu_key(GtkWidget *widget, GdkEventKey *event, gpointer data) {
+    (void)data;
+    if (!extension_shortcut(event)) return FALSE;
+    gtk_menu_popdown(GTK_MENU(widget));
+    gtk_menu_shell_deactivate(GTK_MENU_SHELL(widget));
+    return TRUE;
+}
+
 void bc_action(uint32_t index, const uint8_t *label, size_t len, uint32_t filter) {
     if (!menu) {
         menu = gtk_menu_new();
@@ -394,11 +409,12 @@ void bc_action(uint32_t index, const uint8_t *label, size_t len, uint32_t filter
         gtk_style_context_add_provider(gtk_widget_get_style_context(menu), GTK_STYLE_PROVIDER(style),
                                        GTK_STYLE_PROVIDER_PRIORITY_USER + 1);
         gtk_menu_attach_to_widget(GTK_MENU(menu), window, NULL);
+        g_signal_connect(menu, "key-press-event", G_CALLBACK(menu_key), NULL);
         g_signal_connect(menu, "selection-done", G_CALLBACK(gtk_widget_destroy), NULL);
         g_signal_connect(menu, "destroy", G_CALLBACK(gtk_widget_destroyed), &menu);
     }
     g_autofree char *text = string(label, len);
-    GtkWidget *item = gtk_menu_item_new_with_label(text);
+    GtkWidget *item = menu_item(text, index, filter);
     g_signal_connect(item, "activate", G_CALLBACK(clicked), GUINT_TO_POINTER((filter ? 32 : 13) + (index << 8)));
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
 }

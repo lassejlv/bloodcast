@@ -2,12 +2,13 @@
 #include <gtk/gtk.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <json-glib/json-glib.h>
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
 
-enum { WIDTH = 704, HEIGHT = 470, COMPACT_HEIGHT = 50, TOAST_GAP = 12, TOAST_CHARS = 60, NOTE_LIMIT = 1048576, RICH_LIMIT = 4194304 };
+enum { WIDTH = 704, HEIGHT = 470, COMPACT_HEIGHT = 50, TOAST_GAP = 12, TOAST_CHARS = 60, NOTE_LIMIT = 1048576, RICH_LIMIT = 4194304, TILE_GAP = 10, TILE_EDGE = 17 };
 
 // gtk.c
 extern GtkWidget *window, *entry, *hint, *back_button, *filter_button, *filter_label;
@@ -17,12 +18,13 @@ extern GtkWidget *content, *footer, *preview_box, *preview_title, *preview_meta,
 extern GtkWidget *grid, *grid_scroll, *skeleton;
 extern GtkWidget *settings, *editor, *welcome;
 extern GtkCssProvider *style;
-extern gboolean registered, updating, confirming, compact;
+extern gboolean registered, updating, confirming, compact, light_theme;
 extern guint blur_check;
 char *string(const uint8_t *s, size_t len);
 void enqueue_text(uint32_t code, const char *text);
 void enqueue(uint32_t code);
 void theme(gboolean light);
+char *asset(const char *folder, const char *file);
 GtkWidget *label(const char *text, const char *name);
 void pack(GtkWidget *box, GtkWidget *child, gboolean expand);
 void clicked(GtkWidget *widget, gpointer code);
@@ -47,7 +49,7 @@ void watch_focus(gboolean enabled);
 #endif
 
 // page.c
-extern uint32_t layout;
+extern uint32_t layout, selected_item;
 void heading(GtkListBoxRow *row, GtkListBoxRow *before, gpointer data);
 void activate(GtkListBox *box, GtkListBoxRow *row, gpointer data);
 void select_result(GtkListBox *box, GtkListBoxRow *row, gpointer data);
@@ -56,6 +58,32 @@ gboolean context(GtkWidget *widget, GdkEventButton *event, gpointer data);
 void reveal(GtkWidget *widget, GtkAllocation *allocation, gpointer data);
 gboolean draw_skeleton(GtkWidget *view, cairo_t *cr, gpointer data);
 GdkPixbuf *preview_png(const uint8_t *data, size_t len);
+
+// json.c
+JsonNode *member(JsonObject *object, const char *name);
+JsonObject *object_member(JsonObject *object, const char *name);
+JsonArray *array_member(JsonObject *object, const char *name);
+const char *text_member(JsonObject *object, const char *name);
+double number_member(JsonObject *object, const char *name);
+gboolean flag_member(JsonObject *object, const char *name);
+const char *node_text(JsonNode *node);
+unsigned int array_size(JsonArray *array);
+JsonObject *object_at(JsonArray *array, unsigned int index);
+
+// pictures.c
+// A symbol, an emoji or a picture on its own, or one on a tile, which a cover fills.
+typedef enum { PICTURE_ICON, PICTURE_TILE, PICTURE_COVER } PictureStyle;
+GdkRGBA ink(double alpha);
+gboolean named_color(const char *name, GdkRGBA *out);
+gboolean view_color(JsonNode *value, GdkRGBA *out);
+void fill_rounded(cairo_t *cr, double x, double y, double w, double h, double r, const GdkRGBA *color);
+GtkWidget *picture(JsonObject *source, int width, int height, PictureStyle style, GdkRGBA plain);
+
+// extension.c
+gboolean extension_row(GtkWidget *row, uint32_t index);
+gboolean extension_tile(GtkWidget *row, uint32_t index, unsigned int columns);
+GtkWidget *menu_item(const char *title, uint32_t index, gboolean filter);
+gboolean extension_shortcut(GdkEventKey *event);
 
 // toast.c
 extern GtkWidget *toast;
