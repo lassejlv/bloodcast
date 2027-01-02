@@ -7,7 +7,7 @@
 
 enum {
     DOWNLOAD_LIMIT = 10 << 20, FILE_LIMIT = 40 << 20, INLINE_LIMIT = 256 << 10, CACHE_LIMIT = 64 << 20,
-    PIXEL_LIMIT = 100000000, CHUNK = 64 << 10, PATIENCE = 30,
+    PIXEL_LIMIT = 100000000, CHUNK = 64 << 10, PATIENCE = 30, TEXT_SIDE = 17,
 };
 
 // A picture that is ready, on its way, or failed. A failed one is tried again after a while.
@@ -38,6 +38,8 @@ typedef struct {
 
 // How much of a tile a symbol or an emoji takes.
 static const double SMALL = 0.6;
+// Names the longest side a picture had before it was made to fit.
+static const char LONGEST[] = "cuebar-longest";
 static GHashTable *cache;
 
 static void settle(Drawing *drawing, gboolean visible);
@@ -142,7 +144,8 @@ static void finish(Work *work, GdkPixbuf *pixels) {
 }
 
 static void sized(GdkPixbufLoader *loader, int width, int height, gpointer data) {
-    int side = GPOINTER_TO_INT(data);
+    int *longest = data, side = *longest;
+    *longest = MAX(width, height);
     if (width < 1 || height < 1 || (gint64)width * height > PIXEL_LIMIT) {
         gdk_pixbuf_loader_set_size(loader, 0, 0);
         return;
@@ -157,11 +160,16 @@ static GdkPixbuf *decode(GBytes *data, int side) {
     const guchar *bytes = g_bytes_get_data(data, &len);
     if (!len) return NULL;
     g_autoptr(GdkPixbufLoader) loader = gdk_pixbuf_loader_new();
-    g_signal_connect(loader, "size-prepared", G_CALLBACK(sized), GINT_TO_POINTER(side));
+    int longest = side;
+    g_signal_connect(loader, "size-prepared", G_CALLBACK(sized), &longest);
     gboolean ok = gdk_pixbuf_loader_write(loader, bytes, len, NULL);
     if (!gdk_pixbuf_loader_close(loader, NULL) || !ok) return NULL;
-    GdkPixbuf *pixels = gdk_pixbuf_loader_get_pixbuf(loader);
-    return pixels ? gdk_pixbuf_apply_embedded_orientation(pixels) : NULL;
+    GdkPixbuf *pixels = gdk_pixbuf_loader_get_pixbuf(loader), *upright = pixels ? gdk_pixbuf_apply_embedded_orientation(pixels) : NULL;
+    if (upright) {
+        g_autofree char *size = g_strdup_printf("%d", longest);
+        gdk_pixbuf_set_option(upright, LONGEST, size);
+    }
+    return upright;
 }
 
 static GBytes *read_file(const char *path) {
@@ -443,18 +451,40 @@ static gboolean appeared(GtkWidget *image, cairo_t *cr, gpointer data) {
     return FALSE;
 }
 
+// The size a picture asks for, or its own, within the width it was given.
+static void measure(Drawing *drawing, JsonObject *source, GdkPixbuf *pixels) {
+    double width = number_member(source, "width"), height = number_member(source, "height"), w = TEXT_SIDE, h = TEXT_SIDE;
+    const char *longest = pixels ? gdk_pixbuf_get_option(pixels, LONGEST) : NULL;
+    if (longest) {
+        w = gdk_pixbuf_get_width(pixels);
+        h = gdk_pixbuf_get_height(pixels);
+        double ratio = atoi(longest) / MAX(w, h);
+        w *= ratio;
+        h *= ratio;
+    }
+    double scale = width > 0 ? width / w : height > 0 ? height / h : 1;
+    w = width > 0 ? width : w * scale;
+    h = height > 0 ? height : h * scale;
+    scale = MIN(1, drawing->width / w);
+    drawing->width = MAX(1, (int)round(w * scale));
+    drawing->height = CLAMP((int)round(h * scale), 1, 8000);
+    gtk_widget_set_size_request(drawing->image, drawing->width, drawing->height);
+}
+
 static void show(Drawing *drawing, JsonObject *source, const char *kind, GdkPixbuf *pixels) {
+    if (drawing->style == PICTURE_NATURAL) measure(drawing, source, pixels);
+    gboolean tile = drawing->style == PICTURE_TILE || drawing->style == PICTURE_COVER;
     int scale = gtk_widget_get_scale_factor(window);
     double width = drawing->width, height = drawing->height;
     const char *mask = text_member(source, "mask"), *value = text_member(source, kind);
     gboolean circle = !strcmp(mask, "circle");
-    double corner = drawing->style != PICTURE_ICON ? 8 : !strcmp(mask, "roundedRectangle") ? MIN(width, height) * 0.22 : 0;
+    double corner = tile ? 8 : !strcmp(mask, "roundedRectangle") ? MIN(width, height) * 0.22 : 0;
     GdkRGBA color = drawing->plain, fill;
     gboolean tinted = view_color(member(source, "tint"), &color), symbolic = !strcmp(kind, "symbol"), text = !strcmp(kind, "text");
     cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, drawing->width * scale, drawing->height * scale);
     cairo_surface_set_device_scale(surface, scale, scale);
     cairo_t *cr = cairo_create(surface);
-    if (drawing->style != PICTURE_ICON && (symbolic || text)) {
+    if (tile && (symbolic || text)) {
         double side = MIN(width, height) * SMALL;
         cairo_translate(cr, round((width - side) / 2), round((height - side) / 2));
         width = height = side;
@@ -486,7 +516,8 @@ static void settle(Drawing *drawing, gboolean visible) {
             GdkRGBA color = drawing->plain;
             view_color(member(source, "tint"), &color);
             gboolean bright = symbolic && 0.3 * color.red + 0.59 * color.green + 0.11 * color.blue > 0.5;
-            if (symbolic) side = MIN(drawing->width, drawing->height) * (drawing->style == PICTURE_ICON ? 1 : SMALL);
+            if (symbolic && drawing->style == PICTURE_NATURAL) side = TEXT_SIDE;
+            else if (symbolic) side = MIN(drawing->width, drawing->height) * (drawing->style == PICTURE_ICON ? 1 : SMALL);
             else if (drawing->style == PICTURE_COVER) side *= 2;
             int state = find(drawing, kind, value, (int)ceil(side * gtk_widget_get_scale_factor(window)), bright, visible, &pixels);
             if (state == UNSEEN) {
@@ -506,7 +537,8 @@ static void settle(Drawing *drawing, gboolean visible) {
 GtkWidget *picture(JsonObject *source, int width, int height, PictureStyle style, GdkRGBA plain) {
     if (!cache) cache = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, free_entry);
     GtkWidget *image = gtk_image_new();
-    gtk_widget_set_size_request(image, width, height);
+    // A picture in a text has no size before it is there.
+    gtk_widget_set_size_request(image, style == PICTURE_NATURAL ? 1 : width, style == PICTURE_NATURAL ? 1 : height);
     gtk_widget_set_halign(image, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(image, GTK_ALIGN_CENTER);
     if (!source) return image;

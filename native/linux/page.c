@@ -137,8 +137,8 @@ void bc_begin(uint32_t light, uint32_t glass, uint32_t back, const uint8_t *quer
     layout = 0;
     has_preview = FALSE;
     store_row = NULL;
-    gtk_container_foreach(GTK_CONTAINER(list), (GtkCallback)gtk_widget_destroy, NULL);
-    gtk_container_foreach(GTK_CONTAINER(grid), (GtkCallback)gtk_widget_destroy, NULL);
+    gtk_container_foreach(GTK_CONTAINER(list), remove_child, NULL);
+    gtk_container_foreach(GTK_CONTAINER(grid), remove_child, NULL);
 }
 
 static void set_reader(const uint8_t *text, size_t len) {
@@ -384,10 +384,11 @@ void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t
         gtk_widget_queue_resize(results);
         if (gtk_widget_has_focus(reader)) gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
     }
+    gboolean drawn = extension_page(loading || compact);
     gtk_widget_set_visible(skeleton, loading);
-    gtk_widget_set_visible(results, !loading && !dlen && layout != 3);
-    gtk_widget_set_visible(grid_scroll, !loading && !dlen && layout == 3);
-    gtk_widget_set_visible(preview_box, split || dlen != 0);
+    gtk_widget_set_visible(results, !drawn && !loading && !dlen && layout != 3);
+    gtk_widget_set_visible(grid_scroll, !drawn && !loading && !dlen && layout == 3);
+    gtk_widget_set_visible(preview_box, !drawn && (split || dlen != 0));
 }
 
 void bc_select(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen) {

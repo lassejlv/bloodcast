@@ -264,6 +264,113 @@ static void shortcuts_in_menu(void) {
     gtk_widget_destroy(menu);
 }
 
+// Lets GTK place what was drawn.
+static void arrange(void) {
+    for (gint64 end = g_get_monotonic_time() + 100000; g_get_monotonic_time() < end;) bc_poll(10, typed, sizeof typed);
+}
+
+// Draws a page that the plain rows describe with this text.
+static void draw_text_page(const char *view, const char *text) {
+    bc_view(TEXT(view));
+    bc_begin(0, 0, 1, TEXT(""), TEXT("Search"), TEXT(""));
+    bc_layout(0, TEXT(""), TEXT(""), TEXT(""));
+    bc_end(0, TEXT("Notes"), TEXT(""), TEXT(text), 0);
+    arrange();
+}
+
+static void find_label(GtkWidget *widget, gpointer data) {
+    gpointer *found = data;
+    if (GTK_IS_LABEL(widget) && !strcmp(gtk_label_get_text(GTK_LABEL(widget)), found[0])) found[1] = widget;
+    else if (GTK_IS_CONTAINER(widget)) gtk_container_forall(GTK_CONTAINER(widget), find_label, data);
+}
+
+static GtkWidget *labelled(GtkWidget *within, const char *text) {
+    gpointer found[] = {(gpointer)text, NULL};
+    find_label(within, found);
+    if (!found[1]) g_error("No label says %s", text);
+    return found[1];
+}
+
+static gboolean has_class(GtkWidget *widget, const char *class) { return gtk_style_context_has_class(gtk_widget_get_style_context(widget), class); }
+
+static void markdown_page(void) {
+    draw_text_page("{\"kind\":\"detail\",\"detail\":{\"page\":\"1\",\"markdown\":[[\"h1\",{},\"Title\"],"
+        "[\"p\",{},\"Some \",[\"strong\",{},\"bold\"],\" & \",[\"a\",{\"href\":\"https://a.example/?a=1&b=2\"},\"web\"],\" \",[\"a\",{\"href\":\"file:///etc/passwd\"},\"file\"]],"
+        "[\"ul\",{},[\"li\",{},\"One\"],[\"li\",{\"checked\":true},\"Two\"]],"
+        "[\"table\",{},[\"thead\",{},[\"tr\",{},[\"th\",{},\"A\"],[\"th\",{\"align\":\"right\"},\"B\"]]],[\"tbody\",{},[\"tr\",{},[\"td\",{},\"1\"],[\"td\",{\"align\":\"right\"},\"2\"]]]],"
+        "[\"pre\",{},[\"code\",{},\"x = <1>\\n\"]],"
+        "[\"p\",{},[\"img\",{\"url\":\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'/%3E\",\"width\":100}]]],"
+        "\"metadata\":[{\"type\":\"label\",\"title\":\"Status\",\"text\":\"Open\"},{\"type\":\"separator\"},"
+        "{\"type\":\"tags\",\"title\":\"Labels\",\"tags\":[{\"text\":\"bug\",\"color\":\"red\"}]},"
+        "{\"type\":\"link\",\"title\":\"Site\",\"text\":\"cuebar.app\",\"target\":\"https://cuebar.app\"}]}}", "# Title");
+    g_assert_true(gtk_widget_get_mapped(pane));
+    g_assert_false(gtk_widget_get_mapped(detail));
+    g_assert_true(has_class(labelled(pane, "Title"), "h1"));
+    const char *text = gtk_label_get_label(GTK_LABEL(labelled(pane, "Some bold & web file")));
+    g_assert_nonnull(strstr(text, "https://a.example/?a=1&amp;b=2"));
+    g_assert_null(strstr(text, "file:"));
+    labelled(pane, "One");
+    labelled(pane, "☑");
+    g_assert_true(has_class(labelled(pane, "x = <1>"), "code"));
+    GtkWidget *left = labelled(pane, "1"), *right = labelled(pane, "2"), *table = gtk_widget_get_ancestor(left, GTK_TYPE_GRID);
+    g_assert_true(table && table == gtk_widget_get_ancestor(right, GTK_TYPE_GRID));
+    g_assert_cmpfloat(gtk_label_get_xalign(GTK_LABEL(right)), ==, 1);
+    // The metadata has a column of its own, next to the text.
+    GtkWidget *status = labelled(pane, "Status");
+    int x = 0, title = 0;
+    gtk_widget_translate_coordinates(status, window, 0, 0, &x, NULL);
+    gtk_widget_translate_coordinates(labelled(pane, "Title"), window, 0, 0, &title, NULL);
+    g_assert_cmpint(x, >, WIDTH - 240);
+    g_assert_cmpint(title, <, 40);
+    labelled(pane, "bug");
+    labelled(pane, "cuebar.app ↗");
+    // The title stands where the search field is, which comes back with the next page.
+    g_assert_true(gtk_widget_get_mapped(labelled(window, "Notes")) && !gtk_widget_get_mapped(entry));
+    draw("", 1, NULL);
+    arrange();
+    g_assert_true(gtk_widget_get_mapped(entry) && !gtk_widget_get_mapped(pane));
+}
+
+static void picture_size(void) {
+    draw_text_page("{\"kind\":\"detail\",\"detail\":{\"page\":\"2\",\"markdown\":[[\"p\",{},[\"img\",{\"url\":"
+        "\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'%3E%3Crect width='40' height='20'/%3E%3C/svg%3E\"}]],"
+        "[\"p\",{},[\"img\",{\"width\":100,\"url\":"
+        "\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'%3E%3Crect width='40' height='20'/%3E%3C/svg%3E\"}]],"
+        "[\"p\",{},[\"img\",{\"url\":"
+        "\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4000' height='2000'%3E%3Crect width='4000' height='2000'/%3E%3C/svg%3E\"}]]]}}", "x");
+    int expected[][2] = {{40, 20}, {100, 50}, {WIDTH - 36, (WIDTH - 36) / 2}};
+    for (guint i = 0; i < G_N_ELEMENTS(expected); i++) {
+        g_assert_cmpint(gtk_widget_get_allocated_width(image_in(pane, i)), ==, expected[i][0]);
+        g_assert_cmpint(gtk_widget_get_allocated_height(image_in(pane, i)), ==, expected[i][1]);
+    }
+}
+
+static void place_in_page(void) {
+    g_autoptr(GString) lines = g_string_new(NULL);
+    for (int i = 0; i < 60; i++) g_string_append_printf(lines, ",[\"p\",{},\"Line %d\"]", i);
+    const char *form = "{\"kind\":\"detail\",\"detail\":{\"page\":\"%s\",\"markdown\":[[\"h1\",{},\"%s\"]%s]}}";
+    g_autofree char *first = g_strdup_printf(form, "a", "One", lines->str), *changed = g_strdup_printf(form, "a", "Two", lines->str);
+    g_autofree char *other = g_strdup_printf(form, "b", "Three", lines->str);
+    draw_text_page(first, "x");
+    GtkAdjustment *place = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(gtk_widget_get_ancestor(labelled(pane, "One"), GTK_TYPE_SCROLLED_WINDOW)));
+    g_assert_cmpfloat(gtk_adjustment_get_value(place), ==, 0);
+    g_assert_cmphex(press(GDK_KEY_Page_Down, 0), ==, 0);
+    double down = gtk_adjustment_get_value(place);
+    g_assert_cmpfloat(down, >, 200);
+    draw_text_page(changed, "x");
+    labelled(pane, "Two");
+    g_assert_cmpfloat(gtk_adjustment_get_value(place), ==, down);
+    draw_text_page(other, "x");
+    g_assert_cmpfloat(gtk_adjustment_get_value(place), ==, 0);
+}
+
+static void empty_page(void) {
+    draw_text_page("{\"kind\":\"list\",\"items\":[],\"empty\":{\"title\":\"No issues\",\"text\":\"Create one\",\"image\":{\"symbol\":\"Star\"}}}", "No issues");
+    g_assert_true(gtk_widget_get_mapped(labelled(empty, "No issues")) && gtk_widget_get_mapped(labelled(empty, "Create one")));
+    g_assert_cmpuint(solid(image_in(empty, 0)), >, 20);
+    g_assert_true(gtk_widget_get_mapped(entry) && !gtk_widget_get_mapped(detail));
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     // Without a desktop session there is no accessibility bus, and its warning would end the run.
@@ -276,6 +383,10 @@ int main(int argc, char **argv) {
     g_test_add_func("/extension/web-images", web_images);
     g_test_add_func("/extension/shortcut-keys", shortcut_keys);
     g_test_add_func("/extension/shortcuts-in-menu", shortcuts_in_menu);
+    g_test_add_func("/extension/markdown", markdown_page);
+    g_test_add_func("/extension/picture-size", picture_size);
+    g_test_add_func("/extension/place-in-page", place_in_page);
+    g_test_add_func("/extension/empty-page", empty_page);
     int failed = g_test_run();
     bc_close();
     return failed;
