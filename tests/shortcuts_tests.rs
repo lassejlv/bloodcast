@@ -23,7 +23,7 @@ impl TempDir {
     fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let name = format!(
-            "bloodcast-shortcuts-{}-{}",
+            "cuebar-shortcuts-{}-{}",
             process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         );

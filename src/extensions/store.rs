@@ -35,7 +35,7 @@ pub(crate) fn store_request(s: &mut State, op: &str) {
         toast(
             s,
             Tone::Failure,
-            "Extension support isn’t running. Restart Bloodcast and try again.",
+            "Extension support isn’t running. Restart Cuebar and try again.",
         );
         return;
     }
@@ -405,7 +405,7 @@ pub(crate) fn store_action(s: &mut State, row: &Row, label: &str) {
 
 fn install(s: &mut State, row: &Row, owner: &str) {
     let source = if row.remote {
-        "Download this extension from Raycast? Some Raycast APIs may not work in Bloodcast."
+        "Download this extension from Raycast? Some Raycast APIs may not work in Cuebar."
     } else {
         "This adds the bundled Raycast extension."
     };
@@ -432,7 +432,7 @@ fn install(s: &mut State, row: &Row, owner: &str) {
 fn uninstall(s: &mut State, row: &Row) {
     let title = format!("Uninstall {}?", row.title);
     let message =
-        "Remove these commands from Bloodcast? Your extension settings and storage will be kept.";
+        "Remove these commands from Cuebar? Your extension settings and storage will be kept.";
     if native::confirm(title.as_bytes(), message.as_bytes(), b"Uninstall", 1) != 1 {
         return;
     }

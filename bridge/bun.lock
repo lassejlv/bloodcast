@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "bloodcast-raycast-bridge",
+      "name": "cuebar-raycast-bridge",
       "dependencies": {
         "@napi-rs/keyring": "2.1.3",
         "react": "19.3.1",

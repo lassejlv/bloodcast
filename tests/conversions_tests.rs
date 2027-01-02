@@ -11,7 +11,7 @@ struct DataDir(PathBuf);
 
 impl DataDir {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("bloodcast-{name}-{}", process::id()));
+        let path = std::env::temp_dir().join(format!("cuebar-{name}-{}", process::id()));
         fs::create_dir_all(&path).expect("the temporary directory is writable");
         Self(path)
     }

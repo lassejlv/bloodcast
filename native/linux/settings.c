@@ -166,7 +166,7 @@ void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flag
         gtk_window_present(GTK_WINDOW(settings));
         return;
     }
-    settings = secondary_window("Bloodcast Settings", FALSE);
+    settings = secondary_window("Cuebar Settings", FALSE);
     g_signal_connect(settings, "destroy", G_CALLBACK(settings_closed), NULL);
     GtkWidget *box = preferences_box(settings);
     GtkWidget *combo = appearance_control(box, light);

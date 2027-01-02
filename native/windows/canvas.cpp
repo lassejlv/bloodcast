@@ -1187,7 +1187,7 @@ BOOL canvas_open(void) {
     type.style = CS_DBLCLKS;
     type.lpfnWndProc = proc;
     type.hInstance = instance;
-    type.lpszClassName = L"BloodcastCanvas";
+    type.lpszClassName = L"CuebarCanvas";
     RegisterClassW(&type);
     auto px = [&](int value) { return MulDiv(value, look.dpi, 96); };
     window = CreateWindowExW(0, type.lpszClassName, L"", WS_CHILD, 0, px(PanelHeader), px(PanelWidth), px(PanelBody), look.window, nullptr, instance, nullptr);
@@ -1212,5 +1212,5 @@ void canvas_close(void) {
     if (tips) DestroyWindow(tips);
     if (window) DestroyWindow(window);
     window = tips = nullptr;
-    UnregisterClassW(L"BloodcastCanvas", GetModuleHandleW(nullptr));
+    UnregisterClassW(L"CuebarCanvas", GetModuleHandleW(nullptr));
 }

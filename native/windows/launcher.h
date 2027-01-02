@@ -91,7 +91,7 @@ void tray_refresh(void);
 // shell.cpp
 // Whether another copy runs. That one shows its launcher then.
 BOOL shell_running(void);
-// Asks for the current look of buttons and fields. Bloodcast.manifest doesn't, so call this before anything else.
+// Asks for the current look of buttons and fields. Cuebar.manifest doesn't, so call this before anything else.
 void shell_style(void);
 void shell_open(void);
 void shell_close(void);

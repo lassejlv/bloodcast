@@ -1,18 +1,18 @@
-<img src="icons/bloodcast.png" width="96" alt="">
+<img src="icons/cuebar.png" width="96" alt="">
 
-# Bloodcast
+# Cuebar
 
 I wanted something like Raycast that isn't tied to one OS, so I'm building it in [Rust](https://www.rust-lang.org).
 
 It opens apps, finds files, does math, keeps notes and clipboard history, and runs real Raycast extensions. The launcher is native everywhere: AppKit with Liquid Glass on macOS, GTK on Linux and Win32 with acrylic transparency on Windows.
 
-![Browsing the Raycast Store in Bloodcast on macOS](docs/store.png)
+![Browsing the Raycast Store in Cuebar on macOS](docs/store.png)
 
 > It's early. I use an Apple silicon Mac. Linux and Windows both run the launcher, and Windows now draws the same extension pages as the Mac. Not every Raycast extension runs yet.
 
 ## Get it
 
-On an Apple silicon Mac running macOS 26 or newer, download the DMG from [Releases](https://github.com/vestergaardtechnology/bloodcast/releases/latest) and drag Bloodcast to Applications. It's signed, notarized and updates itself.
+On an Apple silicon Mac running macOS 26 or newer, download the DMG from [Releases](https://github.com/vestergaardtechnology/bloodcast/releases/latest) and drag Cuebar to Applications. It's signed, notarized and updates itself.
 
 On Linux and Windows you need to [build it yourself](docs/development.md) for now.
 

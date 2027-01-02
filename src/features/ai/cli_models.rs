@@ -56,7 +56,7 @@ pub(crate) fn cli_model(settings: &Settings, provider: &str, env: Env) -> String
     if valid_model(saved) {
         return saved.clone();
     }
-    env(&format!("BLOODCAST_{}_MODEL", provider.to_uppercase()))
+    env(&format!("CUEBAR_{}_MODEL", provider.to_uppercase()))
         .filter(|value| valid_model(value))
         .unwrap_or_default()
 }

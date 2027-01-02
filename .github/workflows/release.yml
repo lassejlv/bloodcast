@@ -84,7 +84,7 @@ jobs:
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           RELEASE_NOTES: ${{ github.event.release.body }}
-        run: BLOODCAST_VERSION="${VERSION#v}" ./scripts/macos/release.sh
+        run: CUEBAR_VERSION="${VERSION#v}" ./scripts/macos/release.sh
 
       - name: Remove signing credentials
         if: always() && env.APPLE_SIGNING_DIR != ''
@@ -96,7 +96,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && !inputs.publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bloodcast-macos
+          name: cuebar-macos
           path: dist/release
           retention-days: 7
 

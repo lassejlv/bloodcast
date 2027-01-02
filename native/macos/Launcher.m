@@ -157,7 +157,7 @@ static NSImage *panelMask(void) {
         NSString *title = _availableVersion ? [NSString stringWithFormat:@"Update to %@…", _availableVersion] : @"Check for Updates…";
         [items insertObject:@[title, @38, @""] atIndex:_availableVersion ? 0 : items.count];
     }
-    [items addObject:@[@"Quit Bloodcast", @11, @""]];
+    [items addObject:@[@"Quit Cuebar", @11, @""]];
     for (NSArray *entry in items) {
         NSMenuItem *item = [_menu addItemWithTitle:entry[0] action:@selector(button:) keyEquivalent:entry[2]];
         item.target = self;
@@ -375,7 +375,7 @@ static NSImage *panelMask(void) {
     NSRect bounds = NSMakeRect(0, 0, panelWidth, panelHeight);
     _window = [[Panel alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
     keepColors(_window);
-    _window.title = @"Bloodcast";
+    _window.title = @"Cuebar";
     _window.delegate = self;
     _window.level = NSFloatingWindowLevel;
     _window.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
@@ -492,7 +492,7 @@ static NSImage *panelMask(void) {
     _launcherMenu.action = @selector(launcherMenu:);
     _launcherMenu.image = glyph(@"menu", 16);
     _launcherMenu.contentTintColor = subdued();
-    [_launcherMenu setAccessibilityLabel:@"Bloodcast Menu"];
+    [_launcherMenu setAccessibilityLabel:@"Cuebar Menu"];
     _updateBadge = [[NSView alloc] initWithFrame:NSMakeRect(24, 24, 7, 7)];
     _updateBadge.wantsLayer = YES;
     _updateBadge.layer.cornerRadius = 3.5;
@@ -512,7 +512,7 @@ static OSStatus hot(EventHandlerCallRef call, EventRef event, void *context) {
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) != noErr)
         return eventNotHandledErr;
     if (key.signature == 'BcKy') emit(34 | (key.id << 8));
-    else if (key.signature == 'Bcas') { if (!heardShortcut()) emit(9); }
+    else if (key.signature == 'Cueb') { if (!heardShortcut()) emit(9); }
     else return eventNotHandledErr;
     return noErr;
 }
@@ -593,7 +593,7 @@ static void watchApplications(void) {
 
 // spotlight's own shortcut in system settings
 static const uint32_t spotlightHotKey = 64;
-// set while bloodcast keeps spotlight's shortcut off, so it only gives back what it took
+// set while cuebar keeps spotlight's shortcut off, so it only gives back what it took
 static NSString *const spotlightRestore = @"RestoreSpotlightShortcut";
 static const uint32_t spotlightKey = 1u << 22;
 
@@ -630,7 +630,7 @@ static BOOL switchSpotlight(BOOL on) {
     return kept || applied;
 }
 
-// give ⌘ space back to spotlight when bloodcast took it
+// give ⌘ space back to spotlight when cuebar took it
 static void restoreSpotlight(void) {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     if (![defaults boolForKey:spotlightRestore]) return;
@@ -651,7 +651,7 @@ static BOOL takeSpotlight(void) {
 static uint32_t chooseLaunchKey(BOOL spotlight) {
     if (hotKey) UnregisterEventHotKey(hotKey);
     hotKey = NULL;
-    EventHotKeyID id = { 'Bcas', 1 };
+    EventHotKeyID id = { 'Cueb', 1 };
     EventTargetRef target = GetApplicationEventTarget();
     if (spotlight && takeSpotlight() && RegisterEventHotKey(kVK_Space, cmdKey, id, target, 0, &hotKey) == noErr)
         return 2 | spotlightKey;

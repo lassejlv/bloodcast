@@ -31,7 +31,7 @@ BUSIEST = {"US": "New York City", "CA": "Toronto", "AU": "Sydney", "BR": "São P
 
 
 def fetch(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "bloodcast"})
+    request = urllib.request.Request(url, headers={"User-Agent": "cuebar"})
     with urllib.request.urlopen(request) as reply:
         return reply.read()
 

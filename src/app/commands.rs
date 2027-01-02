@@ -97,7 +97,7 @@ fn opened(command: &mut Command) -> bool {
     }
 }
 
-/// Pastes into the app Bloodcast opened over. When macOS doesn't allow that, copies instead, says
+/// Pastes into the app Cuebar opened over. When macOS doesn't allow that, copies instead, says
 /// so and offers the guide, and returns 2.
 pub(crate) fn paste(s: &mut State, kind: u32, data: &[u8]) -> u32 {
     let result = native::paste(kind, data);
@@ -114,8 +114,8 @@ pub(crate) fn paste(s: &mut State, kind: u32, data: &[u8]) -> u32 {
     }
     offer_access(
         s,
-        "Allow Bloodcast to paste?",
-        "Bloodcast needs Accessibility access to paste into other apps. This was copied instead, so you can paste it with ⌘V.",
+        "Allow Cuebar to paste?",
+        "Cuebar needs Accessibility access to paste into other apps. This was copied instead, so you can paste it with ⌘V.",
     );
     2
 }
@@ -139,8 +139,8 @@ pub(crate) fn missing_selection(s: &mut State) {
     if !native::access() {
         offer_access(
             s,
-            "Allow Bloodcast to read selected text?",
-            "Bloodcast needs Accessibility access to read the text you select in other apps.",
+            "Allow Cuebar to read selected text?",
+            "Cuebar needs Accessibility access to read the text you select in other apps.",
         );
     } else {
         toast(s, Tone::Failure, "Select some text in another app first");
@@ -445,7 +445,7 @@ pub(crate) fn index_updates(s: &mut State) {
         id: "update".to_owned(),
         title: "Check for Updates".to_owned(),
         icon: "arrow-down-circle".to_owned(),
-        keywords: "upgrade version bloodcast".to_owned(),
+        keywords: "upgrade version cuebar".to_owned(),
         ..Row::default()
     });
 }

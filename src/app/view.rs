@@ -303,7 +303,7 @@ pub(crate) fn page_name(s: &State) -> String {
         Page::Emoji => "Search Emoji & Symbols",
         Page::Store => "Store",
         Page::Product => "Extension",
-        Page::Home => "Bloodcast",
+        Page::Home => "Cuebar",
         Page::Clipboard => "Clipboard History",
         Page::Files => "Search Files",
         Page::Extensions if s.extension.is_empty() => "Extensions",

@@ -81,7 +81,7 @@ pub(crate) fn spoken_command(id: &str) -> &'static str {
         "switch" => "switch window|change window|show open windows|find window",
         "switch-apps" => "switch app|switch apps|show running apps|show open apps",
         "ai" => "ask question|ask ai|chat|chat with ai|talk to ai",
-        "update" => "update|update bloodcast|check for updates|get latest version",
+        "update" => "update|update cuebar|check for updates|get latest version",
         "window:1" => {
             "left half|move window left|put window left|put window on left|window left|snap left|move left|window to left"
         }

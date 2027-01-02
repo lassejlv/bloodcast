@@ -30,8 +30,8 @@ function stop() {
 
 function start(command, request) {
   const env = { ...process.env, NODE_ENV: "production" };
-  delete env.BLOODCAST_OPENAI_KEY;
-  delete env.BLOODCAST_ANTHROPIC_KEY;
+  delete env.CUEBAR_OPENAI_KEY;
+  delete env.CUEBAR_ANTHROPIC_KEY;
   const child = fork(process.argv[1], ["worker"], {
     cwd: command.dir,
     stdio: ["ignore", "ignore", "ignore", "ipc"],

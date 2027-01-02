@@ -150,6 +150,7 @@ fn the_app_worker_scans_nested_app_bundles_start_menu_links_and_desktop_entries(
     let folder = TempFolder::new();
     folder.folder("Tools/Color.app/Contents");
     folder.folder(".Hidden.app");
+    folder.folder("Cuebar.app");
     folder.folder("Bloodcast.app");
     folder.file("Tools/Terminal.lnk", "");
     folder.file(

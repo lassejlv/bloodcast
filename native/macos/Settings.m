@@ -275,7 +275,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     if (!done && service.status != SMAppServiceStatusRequiresApproval) {
         sender.state = on ? NSControlStateValueOff : NSControlStateValueOn;
         NSAlert *alert = [NSAlert new];
-        alert.messageText = on ? @"Couldn’t open Bloodcast at login" : @"Couldn’t stop opening Bloodcast at login";
+        alert.messageText = on ? @"Couldn’t open Cuebar at login" : @"Couldn’t stop opening Cuebar at login";
         alert.informativeText = error.localizedDescription ?: @"Try again from System Settings → General → Login Items.";
         [alert runModal];
     }
@@ -333,7 +333,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     [iconView.heightAnchor constraintEqualToConstant:60].active = YES;
     NSString *version = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"];
     NSString *build = (_flags & 128) && version ? [@"Version " stringByAppendingString:version] : @"Local build";
-    NSStackView *identity = vertical(@[settingText(@"Bloodcast", 17, NSFontWeightSemibold, NSColor.labelColor),
+    NSStackView *identity = vertical(@[settingText(@"Cuebar", 17, NSFontWeightSemibold, NSColor.labelColor),
                                       settingText(build, 12, NSFontWeightRegular, NSColor.secondaryLabelColor)], 3);
     NSButton *info = _flags & 128 ? [NSButton buttonWithTitle:@"Check for Updates…" target:self action:@selector(checkUpdates:)] :
                                    [self button:@"Welcome Tour…" destination:Welcome];
@@ -345,9 +345,9 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     BOOL replace = (_flags & (1u << 23)) != 0, replaced = (_flags & (1u << 22)) != 0;
     NSString *key = replaced ? @"⌘ Space" : _flags & 8 ? @"⌃ ⌥ Space" : _flags & 2 ? @"⌥ Space" : @"Not registered";
     NSTextField *shortcut = settingText(key, 13, NSFontWeightMedium, NSColor.secondaryLabelColor);
-    shortcut.accessibilityLabel = @"Open Bloodcast";
-    NSString *spotlight = replace && !replaced ? @"Another app uses ⌘ Space, so Bloodcast keeps its usual shortcut." :
-        @"Open Bloodcast with ⌘ Space. Spotlight gets it back when you turn this off or quit Bloodcast.";
+    shortcut.accessibilityLabel = @"Open Cuebar";
+    NSString *spotlight = replace && !replaced ? @"Another app uses ⌘ Space, so Cuebar keeps its usual shortcut." :
+        @"Open Cuebar with ⌘ Space. Spotlight gets it back when you turn this off or quit Cuebar.";
     _trusted = accessAllowed();
     NSButton *refresh = [NSButton buttonWithTitle:@"Refresh Now" target:app action:@selector(button:)];
     refresh.tag = 20;
@@ -356,7 +356,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     NSMutableArray *sections = [@[
         group(@[header]),
         section(@"Keyboard", @[
-            row(@"Open Bloodcast", nil, shortcut),
+            row(@"Open Cuebar", nil, shortcut),
             row(@"Replace Spotlight", spotlight, [self toggle:@"Replace Spotlight" code:54 value:replace]),
             row(@"Hotkeys and aliases", @"Assign shortcuts to apps and commands.", [self button:@"Manage…" destination:Hotkeys]),
             row(@"Expand snippets", _trusted ? @"Type a snippet’s keyword in any app to replace it with the snippet." :
@@ -365,7 +365,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
         ]),
         section(@"Background", @[
             [self loginRow],
-            row(@"Show in menu bar", @"Open Bloodcast, its settings or quit from the menu bar.",
+            row(@"Show in menu bar", @"Open Cuebar, its settings or quit from the menu bar.",
                 [self toggle:@"Show in menu bar" code:56 value:(_flags & (1u << 24)) != 0])
         ]),
         section(@"Permissions", @[
@@ -378,10 +378,10 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     if (_flags & 128) [sections addObject:[self updatesSection]];
     [sections addObjectsFromArray:@[
         section(@"Applications and extensions", @[
-            row(@"Refresh index", @"Bloodcast checks for application changes in the background every minute.", refresh)
+            row(@"Refresh index", @"Cuebar checks for application changes in the background every minute.", refresh)
         ]),
-        group(@[row(@"Quit Bloodcast", replaced ? @"Spotlight gets ⌘ Space back until Bloodcast opens again." :
-                    @"Bloodcast keeps running in the background so it opens instantly.", quit)])
+        group(@[row(@"Quit Cuebar", replaced ? @"Spotlight gets ⌘ Space back until Cuebar opens again." :
+                    @"Cuebar keeps running in the background so it opens instantly.", quit)])
     ]];
     return sections;
 }
@@ -394,8 +394,8 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     toggle.action = @selector(changeLogin:);
     toggle.enabled = bundled;
     NSString *hint = !bundled ? @"Only the installed app can open at login." :
-        _login == SMAppServiceStatusRequiresApproval ? @"Allow Bloodcast in System Settings → General → Login Items." :
-        @"Start Bloodcast in the background when you log in.";
+        _login == SMAppServiceStatusRequiresApproval ? @"Allow Cuebar in System Settings → General → Login Items." :
+        @"Start Cuebar in the background when you log in.";
     return row(@"Open at login", hint, toggle);
 }
 
@@ -408,7 +408,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     install.enabled = (habits & 1) && (habits & 4);
     return section(@"Updates", @[
         row(@"Check automatically", @"Look for a new version once a day.", check),
-        row(@"Install automatically", @"Download updates in the background and install them when Bloodcast quits.", install)
+        row(@"Install automatically", @"Download updates in the background and install them when Cuebar quits.", install)
     ]);
 }
 
@@ -760,7 +760,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     self.contentViewController = split;
     self.titlebarAppearsTransparent = YES;
     self.toolbarStyle = NSWindowToolbarStyleUnified;
-    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"BloodcastSettings"];
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"CuebarSettings"];
     toolbar.delegate = self;
     toolbar.displayMode = NSToolbarDisplayModeIconOnly;
     self.toolbar = toolbar;

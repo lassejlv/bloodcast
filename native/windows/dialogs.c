@@ -51,7 +51,7 @@ uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, siz
     TASKDIALOG_BUTTON button = {100, action};
     TASKDIALOGCONFIG config = {.cbSize = sizeof config, .hwndParent = ui.window,
         .dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW,
-        .dwCommonButtons = TDCBF_CANCEL_BUTTON, .pszWindowTitle = L"Bloodcast",
+        .dwCommonButtons = TDCBF_CANCEL_BUTTON, .pszWindowTitle = L"Cuebar",
         .pszMainInstruction = heading, .pszContent = body, .pButtons = &button, .cButtons = 1,
         .nDefaultButton = destructive ? IDCANCEL : 100};
     if (destructive) config.pszMainIcon = TD_WARNING_ICON;
@@ -274,7 +274,7 @@ static void effortControl(int id, const wchar_t *title, int y, uint32_t index) {
 void bc_settings(uint32_t light, uint32_t glass, uint32_t history, uint32_t flags,
                  const uint8_t *codex, size_t clen, const uint8_t *claude, size_t alen) {
     int glassRow = (flags & 4) ? 32 : 0, offset = glassRow + 48;
-    if (!newDialog(L"Bloodcast Settings", 400, 620 + offset, 21)) return;
+    if (!newDialog(L"Cuebar Settings", 400, 620 + offset, 21)) return;
     preferences(18, light, history, flags, glassRow != 0);
     if (glassRow) CheckDlgButton(ui.dialog, 18, glass ? BST_CHECKED : BST_UNCHECKED);
     setting(46, L"Compact mode", BS_AUTOCHECKBOX, 22, 109 + offset, 356, 22);
@@ -347,7 +347,7 @@ void bc_editor(const uint8_t *content, size_t len, uint32_t fresh) {
 }
 
 void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t *logo, size_t logo_len) {
-    if (!newDialog(L"Welcome to Bloodcast", 400, 334, 25)) return;
+    if (!newDialog(L"Welcome to Cuebar", 400, 334, 25)) return;
     wchar_t *path = wide(logo, logo_len);
     HBITMAP image = path ? loadImage(path, px(48)) : NULL;
     free(path);
@@ -359,8 +359,8 @@ void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t 
     }
     HWND headline = setting(0, L"Search apps and commands", 0, 84, 20, 294, 24);
     SendMessageW(headline, WM_SETFONT, (WPARAM)ui.search, FALSE);
-    setting(0, flags & 8 ? L"Press Ctrl + Alt + Space to open Bloodcast." :
-               flags & 2 ? L"Press Alt + Space to open Bloodcast." : L"Launch Bloodcast manually to search.",
+    setting(0, flags & 8 ? L"Press Ctrl + Alt + Space to open Cuebar." :
+               flags & 2 ? L"Press Alt + Space to open Cuebar." : L"Launch Cuebar manually to search.",
                0, 84, 48, 294, 22);
     setting(0, L"Press Enter to open a result or Ctrl + K for actions.", 0, 22, 88, 356, 22);
     preferences(127, light, history, flags, FALSE);

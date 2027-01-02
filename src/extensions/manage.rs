@@ -348,7 +348,7 @@ pub(crate) fn remove_extension(s: &mut State, folder: &str) {
         .any(|marker| fs::symlink_metadata(path_in(&path, marker)).is_ok());
     let (message, verb) = if stored {
         (
-            "Its commands will be removed from Bloodcast. Its settings and storage are kept.",
+            "Its commands will be removed from Cuebar. Its settings and storage are kept.",
             "Uninstall",
         )
     } else {

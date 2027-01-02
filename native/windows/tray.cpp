@@ -317,10 +317,10 @@ extern "C" void bc_bar(const uint8_t *id, size_t len, const uint8_t *view, size_
         WNDCLASSW type = {};
         type.lpfnWndProc = proc;
         type.hInstance = GetModuleHandleW(nullptr);
-        type.lpszClassName = L"BloodcastTray";
+        type.lpszClassName = L"CuebarTray";
         RegisterClassW(&type);
         taskbar = RegisterWindowMessageW(L"TaskbarCreated");
-        window = CreateWindowExW(WS_EX_TOOLWINDOW, type.lpszClassName, L"Bloodcast", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, type.hInstance, nullptr);
+        window = CreateWindowExW(WS_EX_TOOLWINDOW, type.lpszClassName, L"Cuebar", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, type.hInstance, nullptr);
         if (!window) return;
     }
     std::wstring name = widen((const char *)id, len);
@@ -345,5 +345,5 @@ void tray_close(void) {
     bars.clear();
     if (window) DestroyWindow(window);
     window = nullptr;
-    UnregisterClassW(L"BloodcastTray", GetModuleHandleW(nullptr));
+    UnregisterClassW(L"CuebarTray", GetModuleHandleW(nullptr));
 }

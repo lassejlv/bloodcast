@@ -3,7 +3,7 @@
 #import <ServiceManagement/ServiceManagement.h>
 
 static NSString *const settingsApp = @"com.apple.systempreferences";
-// set once macOS has allowed Bloodcast, so a later refusal points at an old entry in the list
+// set once macOS has allowed Cuebar, so a later refusal points at an old entry in the list
 static NSString *const allowedBefore = @"AccessibilityAllowed";
 static const NSSize guideSize = {372, 80};
 static const CGFloat appIconSide = 48;
@@ -24,7 +24,7 @@ static BOOL picksApps(void) {
 
 static BOOL cannotDrag(void) { return NSWorkspace.sharedWorkspace.voiceOverEnabled || NSApp.fullKeyboardAccessEnabled; }
 
-// macOS 27.3 can allow Bloodcast in single apps only. AXIsProcessTrusted says yes to that and bc_access says no.
+// macOS 27.3 can allow Cuebar in single apps only. AXIsProcessTrusted says yes to that and bc_access says no.
 static BOOL someApps(void) { return picksApps() && AXIsProcessTrusted(); }
 
 static OSStatus automationStatus(NSString *target) {
@@ -114,7 +114,7 @@ static NSURL *appLocation(void) {
     _panel = [[GuidePanel alloc] initWithContentRect:bounds styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
         backing:NSBackingStoreBuffered defer:NO];
     keepColors(_panel);
-    _panel.title = @"Bloodcast permission";
+    _panel.title = @"Cuebar permission";
     _panel.opaque = NO;
     _panel.backgroundColor = NSColor.clearColor;
     _panel.hasShadow = YES;
@@ -181,31 +181,31 @@ static NSURL *appLocation(void) {
     NSString *title, *line;
     switch (step) {
         case StepDrag:
-            title = @"Drag Bloodcast into the list";
+            title = @"Drag Cuebar into the list";
             line = @"Already there? Remove it with − first.";
             break;
         case StepReplace:
-            title = @"Remove Bloodcast from the list";
+            title = @"Remove Cuebar from the list";
             line = picksApps() ? @"Click −, then add it again with +." : cannotDrag() ? @"Click −, then press the icon here." :
                 @"Click −, then drag it back in from here.";
             break;
         case StepSwitch:
-            title = _permission == PermissionAutomation ? @"Turn on Finder and System Events" : @"Turn on Bloodcast in the list";
-            line = _permission == PermissionAutomation ? @"They’re under Bloodcast in the list." :
+            title = _permission == PermissionAutomation ? @"Turn on Finder and System Events" : @"Turn on Cuebar in the list";
+            line = _permission == PermissionAutomation ? @"They’re under Cuebar in the list." :
                 _permission == PermissionLogin ? @"Then it opens when you log in." : @"Already on? Remove it with − first.";
             break;
         case StepAdd:
-            title = @"Click + and choose Bloodcast";
+            title = @"Click + and choose Cuebar";
             line = @"Then Override System Protections.";
             break;
         case StepEveryApp:
-            title = @"Allow Bloodcast in every app";
+            title = @"Allow Cuebar in every app";
             line = @"Remove it with −, then add it again.";
             break;
         case StepDone:
             title = @"All set";
-            line = _permission == PermissionAutomation ? @"Bloodcast can run system commands." :
-                _permission == PermissionLogin ? @"Bloodcast opens when you log in." : @"Bloodcast can paste into your apps.";
+            line = _permission == PermissionAutomation ? @"Cuebar can run system commands." :
+                _permission == PermissionLogin ? @"Cuebar opens when you log in." : @"Cuebar can paste into your apps.";
             break;
     }
     _title.stringValue = title;
@@ -216,7 +216,7 @@ static NSURL *appLocation(void) {
     _icon.enabled = _icon.draggable;
     [_icon.cell setImageDimsWhenDisabled:NO];
     // VoiceOver reads the cell
-    _icon.cell.accessibilityLabel = _icon.draggable ? @"Add Bloodcast to the list" : @"Bloodcast";
+    _icon.cell.accessibilityLabel = _icon.draggable ? @"Add Cuebar to the list" : @"Cuebar";
     _icon.toolTip = _icon.draggable ? @"Drag into the list, or click to let macOS add it" : nil;
     [_panel invalidateCursorRectsForView:_icon];
     if (step == StepDone) arrive(_mark, 0, -4, 0.2);
@@ -230,7 +230,7 @@ static NSURL *appLocation(void) {
 }
 - (void)skip:(id)sender { dispatch_async(dispatch_get_main_queue(), ^{ closePermissionGuide(); }); }
 - (void)pressIcon:(id)sender { [self askSystem]; }
-// macOS lists Bloodcast itself, switched off, for anyone who can't drag. From 27.3 it only puts it under +.
+// macOS lists Cuebar itself, switched off, for anyone who can't drag. From 27.3 it only puts it under +.
 - (void)askSystem {
     AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge id)kAXTrustedCheckOptionPrompt: @YES});
     if (!picksApps()) [self show:StepSwitch];

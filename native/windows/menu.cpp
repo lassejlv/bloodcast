@@ -338,7 +338,7 @@ void menu_show(HWND anchor, BOOL filter, const wchar_t *checked) {
         type.lpfnWndProc = proc;
         type.hInstance = instance;
         type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        type.lpszClassName = L"BloodcastMenu";
+        type.lpszClassName = L"CuebarMenu";
         registered = RegisterClassW(&type) != 0;
     }
     searchable = !filter;
@@ -356,7 +356,7 @@ void menu_show(HWND anchor, BOOL filter, const wchar_t *checked) {
     }
     width = ceilf(width);
     filterItems();
-    window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED, L"BloodcastMenu", L"Actions", WS_POPUP, 0, 0, 0, 0, panel_look().window, nullptr, instance, nullptr);
+    window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED, L"CuebarMenu", L"Actions", WS_POPUP, 0, 0, 0, 0, panel_look().window, nullptr, instance, nullptr);
     if (!window) { every.clear(); return; }
     int round = 2;
     DwmSetWindowAttribute(window, 33, &round, sizeof round);

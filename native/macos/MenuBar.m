@@ -195,7 +195,7 @@ static NSArray *rowShapes(NSArray<NSDictionary *> *entries) {
 }
 @end
 
-// bloodcast's own item in the menu bar
+// cuebar's own item in the menu bar
 @interface AppItem : NSObject <NSMenuDelegate>
 @property NSStatusItem *item;
 @end
@@ -211,14 +211,14 @@ static NSArray *rowShapes(NSArray<NSDictionary *> *entries) {
     [menu removeAllItems];
     // shows the launcher shortcut, which settings can change
     uint32_t keys = launchKeys();
-    NSMenuItem *open = [self add:@"Open Bloodcast" to:menu action:@selector(open:) key:keys & 2 ? @" " : @""];
+    NSMenuItem *open = [self add:@"Open Cuebar" to:menu action:@selector(open:) key:keys & 2 ? @" " : @""];
     if (keys & 2) open.keyEquivalentModifierMask = keys & (1u << 22) ? NSEventModifierFlagCommand :
         keys & 8 ? NSEventModifierFlagControl | NSEventModifierFlagOption : NSEventModifierFlagOption;
     [menu addItem:NSMenuItem.separatorItem];
     [self add:@"Settings…" to:menu action:@selector(settings:) key:@","];
     if (app.updates) [self add:@"Check for Updates…" to:menu action:@selector(update:) key:@""];
     [menu addItem:NSMenuItem.separatorItem];
-    [self add:@"Quit Bloodcast" to:menu action:@selector(quit:) key:@""];
+    [self add:@"Quit Cuebar" to:menu action:@selector(quit:) key:@""];
 }
 - (void)open:(id)sender { emit(55); wake(); }
 - (void)settings:(id)sender { emit(55 | 256); wake(); }
@@ -238,10 +238,11 @@ void bc_menu_bar(uint32_t on) {
         if (appItem) return;
         appItem = [AppItem new];
         NSStatusItem *item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+        // the old name, so the item stays where people dragged it
         item.autosaveName = @"bloodcast";
-        NSImage *drop = [NSImage imageWithSystemSymbolName:@"drop.fill" accessibilityDescription:@"Bloodcast"];
+        NSImage *drop = [NSImage imageWithSystemSymbolName:@"drop.fill" accessibilityDescription:@"Cuebar"];
         item.button.image = [drop imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightMedium]];
-        item.button.toolTip = @"Bloodcast";
+        item.button.toolTip = @"Cuebar";
         item.menu = [NSMenu new];
         item.menu.autoenablesItems = NO;
         item.menu.delegate = appItem;

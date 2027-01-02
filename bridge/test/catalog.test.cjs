@@ -11,7 +11,7 @@ const { store } = require("../src/store.cjs");
 test("installed calculators, converters and reference commands run offline", {
   timeout: 60000, skip: bridge.clipboard.skip,
 }, async (t) => {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "bloodcast-catalog-"));
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "cuebar-catalog-"));
   const root = path.join(dir, "extensions");
   const state = path.join(dir, "state");
   const { clipboard } = bridge;

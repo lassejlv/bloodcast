@@ -7,16 +7,16 @@ cd "$(dirname "$0")/../.."
 nextver=1.1.0
 sparkle=2.11.1
 sparkle_sha=d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98
-app=dist/Bloodcast.app
+app=dist/Cuebar.app
 out=dist/release
-name=Bloodcast-macos-arm64
+name=Cuebar-macos-arm64
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # compute the next version from conventional commits since the last v* tag,
 # unless one is given, like a manually published tag
-if [[ -z "${BLOODCAST_VERSION:-}" ]]; then
+if [[ -z "${CUEBAR_VERSION:-}" ]]; then
     # ci checks out every tag already
     [[ -n "${CI:-}" ]] || git fetch --quiet --tags
     latest=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
@@ -27,14 +27,14 @@ if [[ -z "${BLOODCAST_VERSION:-}" ]]; then
     # in actions this also sets the version and tag step outputs
     # rollover keeps minor and patch to one digit, so 0.1.9 becomes 0.2.0
     bun x "@danfq/nextver@$nextver" --rollover --manifest "$work/manifest.json" --notes "$work/notes.md"
-    BLOODCAST_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$work/manifest.json")
+    CUEBAR_VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$work/manifest.json")
     [[ -n "${RELEASE_NOTES:-}" ]] || RELEASE_NOTES=$(cat "$work/notes.md")
     export RELEASE_NOTES
 fi
-version=$BLOODCAST_VERSION
+version=$CUEBAR_VERSION
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a version like 0.1.0, not $version." >&2; exit 1; }
 # app.sh stamps Info.plist from this
-export BLOODCAST_VERSION
+export CUEBAR_VERSION
 
 fetch() {
     curl -fsSL --retry 3 -o "$work/$1.tar.xz" "$2"
@@ -59,7 +59,7 @@ echo '{"op":"store"}' | "$work/bridge/Bridge" "$work/extensions" "$work/storage"
 grep -q '"uuid-generator"' "$work/reply" || { echo "The extension bridge didn't answer." >&2; exit 1; }
 rm -rf "$out"
 mkdir -p "$out"
-bridge=Bloodcast-extensions-macos-arm64.tar.xz
+bridge=Cuebar-extensions-macos-arm64.tar.xz
 tar -cJf "$out/$bridge" -C "$work/bridge" Bridge LICENSES.txt
 printf '%s\n%s\n' "https://github.com/vestergaardtechnology/bloodcast/releases/download/v$version/$bridge" \
     "$(shasum -a 256 "$out/$bridge" | cut -d ' ' -f 1)" > "$app/Contents/Resources/bridge/download.txt"
@@ -78,11 +78,11 @@ cp src/search/fsearch/LICENSE "$app/Contents/Resources/licenses/fsearch.txt"
 ./scripts/macos/sign.sh "$app"
 
 mkdir "$work/dmg"
-ditto "$app" "$work/dmg/Bloodcast.app"
+ditto "$app" "$work/dmg/Cuebar.app"
 ln -s /Applications "$work/dmg/Applications"
 # hdiutil sometimes reports "Resource busy" while macOS still scans the new files.
 for try in 1 2 3 4 5; do
-    hdiutil create -ov -volname Bloodcast -srcfolder "$work/dmg" -format ULMO "$out/$name.dmg" && break
+    hdiutil create -ov -volname Cuebar -srcfolder "$work/dmg" -format ULMO "$out/$name.dmg" && break
     [[ $try != 5 ]] || exit 1
     sleep $((try * 5))
 done
@@ -98,4 +98,4 @@ xmllint --noout "$out/appcast.xml"
 (cd "$out" && shasum -a 256 "$name.dmg" "$name.zip" "$bridge" > SHA256SUMS.txt)
 # kept out of dist/release since everything in there is uploaded
 printf '%s\n' "${RELEASE_NOTES:-}" > dist/RELEASE_NOTES.md
-echo "Built Bloodcast $version in $out, publish it as v$version"
+echo "Built Cuebar $version in $out, publish it as v$version"

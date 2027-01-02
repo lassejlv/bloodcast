@@ -1,4 +1,4 @@
-//! Bloodcast, a keyboard launcher.
+//! Cuebar, a keyboard launcher.
 
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
@@ -13,6 +13,7 @@ mod app {
     pub(crate) mod native;
     pub(crate) mod navigation;
     pub(crate) mod preferences;
+    pub(crate) mod renamed;
     pub(crate) mod state;
     pub(crate) mod text;
     pub(crate) mod toasts;
@@ -114,6 +115,9 @@ mod matching_tests;
 #[path = "../tests/questions_tests.rs"]
 mod questions_tests;
 #[cfg(test)]
+#[path = "../tests/renamed_tests.rs"]
+mod renamed_tests;
+#[cfg(test)]
 #[path = "../tests/search_bench.rs"]
 mod search_bench;
 #[cfg(test)]
@@ -140,6 +144,7 @@ use crate::app::r#loop::event_loop;
 use crate::app::native::{self, path_in};
 use crate::app::navigation::refresh;
 use crate::app::preferences::{place_menu_bar, register_launch_key};
+use crate::app::renamed::{adopt_environment, data_folder};
 use crate::app::state::State;
 use crate::app::toasts::{Tone, toast};
 use crate::extensions::discovery::discover;
@@ -178,7 +183,7 @@ fn run() -> u8 {
         // The browser starts this with the answer to a sign-in, and it goes to the copy that waits
         // for it.
         ["--answer", url] => pass_answer(url),
-        _ => match io::stderr().write_all(b"Usage: bloodcast\n") {
+        _ => match io::stderr().write_all(b"Usage: cuebar\n") {
             Ok(()) => 2,
             Err(_) => 1,
         },
@@ -187,15 +192,25 @@ fn run() -> u8 {
 
 /// Opens the launcher and runs it until it quits.
 fn launcher(home: String) -> u8 {
-    let data = env::var("BLOODCAST_HOME").unwrap_or_else(|_| path_in(&home, ".bloodcast"));
+    // SAFETY: the launcher starts its threads later.
+    unsafe { adopt_environment() };
     let Some(folder) = self_folder() else {
         return 1;
     };
-    let mut assets = env::var("BLOODCAST_ASSETS").unwrap_or(folder);
+    let mut assets = env::var("CUEBAR_ASSETS").unwrap_or(folder);
     if assets.ends_with(".app/Contents/MacOS") {
         assets.push_str("/../Resources");
     }
+    // On Windows this ends here when a copy already runs, before its data could move.
+    let flags = native::open();
+    if flags == 0 {
+        // The exit code says the same if stderr is closed.
+        let _ = io::stderr().write_all("Cuebar couldn’t open a native window.\n".as_bytes());
+        return 2;
+    }
+    let data = env::var("CUEBAR_HOME").unwrap_or_else(|_| data_folder(&home));
     if fs::create_dir_all(path_in(&data, "extensions")).is_err() {
+        native::close();
         return 1;
     }
     let settings: Settings = fs::read_to_string(path_in(&data, "settings.json"))
@@ -212,12 +227,6 @@ fn launcher(home: String) -> u8 {
         ..State::default()
     };
     discover(&mut s);
-    let flags = native::open();
-    if flags == 0 {
-        // The exit code says the same if stderr is closed.
-        let _ = io::stderr().write_all("Bloodcast couldn’t open a native window.\n".as_bytes());
-        return 2;
-    }
     s.capabilities = flags;
     register_launch_key(&mut s);
     place_menu_bar(&s);

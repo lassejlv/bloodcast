@@ -21,7 +21,7 @@ impl TempFolder {
     pub(crate) fn new() -> Self {
         static COUNT: AtomicU64 = AtomicU64::new(0);
         let count = COUNT.fetch_add(1, Ordering::Relaxed);
-        let path = env::temp_dir().join(format!("bloodcast-search-{}-{count}", process::id()));
+        let path = env::temp_dir().join(format!("cuebar-search-{}-{count}", process::id()));
         fs::create_dir_all(&path).expect("the temporary folder is writable");
         Self { path }
     }

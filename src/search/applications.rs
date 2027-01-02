@@ -4,6 +4,7 @@ use std::{env, fs};
 use serde::{Deserialize, Serialize};
 
 use crate::app::native::{self, path_in};
+use crate::app::renamed::OWN_TITLES;
 use crate::features::ai::chat::ai_command_rows;
 use crate::features::desktop::system::system_rows;
 use crate::features::desktop::windows::window_rows;
@@ -94,7 +95,7 @@ pub(crate) fn scan(
                 if let Ok(text) = fs::read_to_string(&path) {
                     rows.extend(desktop_entry(&path, &text));
                 }
-            } else if title != "Bloodcast" {
+            } else if !OWN_TITLES.contains(&title) {
                 rows.push(InstalledApp {
                     id: path,
                     title: title.to_owned(),
@@ -133,7 +134,11 @@ pub(crate) fn complete_apps(apps: &mut Vec<InstalledApp>) {
     };
     let extra: Vec<InstalledApp> =
         serde_json::from_str(&String::from_utf8_lossy(text)).unwrap_or_default();
-    apps.extend(extra.into_iter().filter(|app| app.title != "Bloodcast"));
+    apps.extend(
+        extra
+            .into_iter()
+            .filter(|app| !OWN_TITLES.contains(&app.title.as_str())),
+    );
 }
 
 pub(crate) fn installed_apps(home: &str) -> Vec<InstalledApp> {

@@ -48,7 +48,7 @@ pub(crate) fn pump(s: &mut State, child: &mut PipeChild, buffer: &mut Vec<u8>) -
 
 /// The command that runs extensions, or nothing when it still has to be downloaded.
 pub(crate) fn bridge_command(s: &State) -> Vec<String> {
-    if let Ok(path) = env::var("BLOODCAST_BRIDGE") {
+    if let Ok(path) = env::var("CUEBAR_BRIDGE") {
         return vec![path];
     }
     let built = helper_path(if on_windows() { "Bridge.exe" } else { "Bridge" });

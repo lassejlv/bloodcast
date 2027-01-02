@@ -1,4 +1,4 @@
-# Bloodcast
+# Cuebar
 
 Use the platform’s native controls and match the [Raycast Store reference](https://manual.raycast.com/extensions). The launcher is a compact floating panel. Keep its header at 50 pt, standard rows at 40 pt and Store rows at 54 pt with the description directly below the title. Use 24 pt icons, one aligned column for install counts, and circular author portraits in a reserved trailing slot. Keep the filter quiet. The footer has no bar: 36 pt Liquid Glass capsules float 8 pt from the panel edges, the page on the left and the actions on the right, and rows fade out as they scroll beneath them. Labels are 13 pt medium with the main action in full ink and “Actions” at 55%, keycaps are 18 pt outlines, and there is no divider. On the home page the left capsule is a round menu button.
 
@@ -8,7 +8,7 @@ Animate the launcher and its menus in and out, and give navigation a short direc
 
 Toasts are their own window, never part of the launcher. Use the 36 pt footer capsule (52 pt for two lines) with a 13 pt medium label, 12 pt below the launcher and centred, or 48 pt above the bottom of the screen when the launcher is hidden. Results and failures from the app and from extensions use the same toast. Show information and success for 2.5 s, failures for 5 s, and running work until it ends. Toasts never take focus or clicks. Lasting page state stays in the footer, and so does a copy confirmation.
 
-The permission guide is a 372 × 80 pt glass window that sits 12 pt below System Settings and follows it: the app icon to drag at 48 pt, a 13 pt medium instruction, one 12 pt line at 62% and a quiet “Skip”. It opens only after a click, never by itself at launch. Once macOS allows Bloodcast it says so for 1.6 s and closes.
+The permission guide is a 372 × 80 pt glass window that sits 12 pt below System Settings and follows it: the app icon to drag at 48 pt, a 13 pt medium instruction, one 12 pt line at 62% and a quiet “Skip”. It opens only after a click, never by itself at launch. Once macOS allows Cuebar it says so for 1.6 s and closes.
 
 Closing the launcher never loses the user’s place. It reopens on the same page with the search text selected, and starts fresh after 90 s or once an action has finished. Settings stays open next to it, and the shortcut always opens the launcher.
 

@@ -7,16 +7,16 @@ from xml.sax.saxutils import escape, quoteattr
 
 version, archive, signature = sys.argv[1:]
 tag = os.environ.get("TAG") or f"v{version}"
-notes = os.environ.get("RELEASE_NOTES", "").strip() or f"Bloodcast {version}"
+notes = os.environ.get("RELEASE_NOTES", "").strip() or f"Cuebar {version}"
 repo = "https://github.com/vestergaardtechnology/bloodcast/releases"
 url = f"{repo}/download/{tag}/{os.path.basename(archive)}"
 
 print(f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>Bloodcast</title>
+    <title>Cuebar</title>
     <item>
-      <title>Bloodcast {version}</title>
+      <title>Cuebar {version}</title>
       <pubDate>{formatdate()}</pubDate>
       <link>{escape(f"{repo}/tag/{tag}")}</link>
       <sparkle:version>{version}</sparkle:version>

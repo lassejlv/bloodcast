@@ -28,6 +28,7 @@ namespace imagery = ABI::Windows::Graphics::Imaging;
 namespace media = ABI::Windows::Media::Ocr;
 
 enum { Done, Failed, Unavailable };
+// The class keeps the app's old name, so a new copy finds an old one that still runs.
 static const wchar_t shellClass[] = L"BloodcastShell", packaged[] = L"shell:AppsFolder\\";
 static HWND shell;
 
@@ -404,7 +405,7 @@ extern "C" void bc_extensions(const uint8_t *data, size_t len) {
     panel_extensions();
 }
 
-// Work that runs in a process of its own, as `bloodcast --helper <name>`.
+// Work that runs in a process of its own, as `cuebar --helper <name>`.
 // Returns how it went in the low byte and the length of what it wrote above.
 extern "C" uint32_t bc_helper(const uint8_t *name, size_t nlen, const uint8_t *input, size_t len, uint8_t *output, size_t cap) {
     std::string task((const char *)name, nlen);
@@ -557,9 +558,10 @@ extern "C" uint32_t bc_selection(uint8_t *out, size_t cap) {
     return (uint32_t)bytes.size();
 }
 
-// Signing in. The browser hands the answer to whoever owns the address type, so Bloodcast owns it only until then.
+// Signing in. The browser hands the answer to whoever owns the address type, so Cuebar owns it only until then.
 
 static std::wstring scheme;
+// The marks keep the app's old name, to clean up after a copy from before the rename that crashed.
 static const wchar_t classes[] = L"Software\\Classes\\", ours[] = L"BloodcastSignIn", saved[] = L".before-bloodcast";
 
 static void releaseScheme(const std::wstring &name) {
@@ -578,7 +580,7 @@ static bool claimScheme(const std::wstring &name) {
     RegRenameKey(HKEY_CURRENT_USER, path.c_str(), (name + saved).c_str());
     std::wstring command = L"\"" + std::wstring(program) + L"\" --answer \"%1\"";
     return !RegSetKeyValueW(HKEY_CURRENT_USER, path.c_str(), ours, REG_SZ, L"", 2) &&
-           !RegSetKeyValueW(HKEY_CURRENT_USER, path.c_str(), nullptr, REG_SZ, L"URL:Bloodcast", 28) &&
+           !RegSetKeyValueW(HKEY_CURRENT_USER, path.c_str(), nullptr, REG_SZ, L"URL:Cuebar", 22) &&
            !RegSetKeyValueW(HKEY_CURRENT_USER, path.c_str(), L"URL Protocol", REG_SZ, L"", 2) &&
            !RegSetKeyValueW(HKEY_CURRENT_USER, (path + L"\\shell\\open\\command").c_str(), nullptr, REG_SZ, command.c_str(), (DWORD)(command.size() + 1) * 2);
 }

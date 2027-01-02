@@ -677,7 +677,7 @@ mod tests {
 
     #[test]
     fn writing_a_file_replaces_it_and_leaves_nothing_behind() {
-        let folder = env::temp_dir().join(format!("bloodcast-jobs-{}", std::process::id()));
+        let folder = env::temp_dir().join(format!("cuebar-jobs-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let path = path_in(folder.to_str().unwrap(), "settings.json");
         write_atomic(&path, b"one").unwrap();

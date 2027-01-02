@@ -51,7 +51,7 @@ static gboolean wait_selection(Display *x, Window requestor, Atom dest, int type
 
 static GBytes *x11_contents(Display *x, Atom target, size_t cap) {
     Window requestor = XCreateSimpleWindow(x, DefaultRootWindow(x), 0, 0, 1, 1, 0, 0, 0);
-    Atom dest = gdk_x11_get_xatom_by_name("BLOODCAST_SELECTION");
+    Atom dest = gdk_x11_get_xatom_by_name("CUEBAR_SELECTION");
     Atom incr = gdk_x11_get_xatom_by_name("INCR");
     gint64 deadline = g_get_monotonic_time() + 500000;
     XSelectInput(x, requestor, PropertyChangeMask);

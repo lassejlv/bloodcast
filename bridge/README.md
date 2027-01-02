@@ -1,4 +1,4 @@
-# Bloodcast Raycast bridge
+# Cuebar Raycast bridge
 
 Bun 1.5+ sidecar for discovering and running trusted Raycast extensions. The launcher searches Raycast's online catalog and also ships a [bundled catalog](STORE.md) for offline use. There’s no web view or Raycast installation required.
 
@@ -6,7 +6,7 @@ Bun 1.5+ sidecar for discovering and running trusted Raycast extensions. The lau
 # From the directory containing bridge/
 bun install --cwd bridge --frozen-lockfile --ignore-scripts
 (cd bridge && bun test)
-bun bridge/bridge.cjs "$HOME/.bloodcast/extensions" "$HOME/.bloodcast/state"
+bun bridge/bridge.cjs "$HOME/.cuebar/extensions" "$HOME/.cuebar/state"
 ```
 
 The Mac app compiles the bridge ahead of time:
@@ -49,7 +49,7 @@ Only `remote-install`, after a native confirmation, downloads a release. It must
 
 ## Configuration and state
 
-Provide `<state-dir>/<folder>/preferences.json` as a JSON object. The desktop app uses `~/.bloodcast/storage` as the state directory by default. Declared settings use manifest defaults, then top-level settings, then optional `$commands` overrides:
+Provide `<state-dir>/<folder>/preferences.json` as a JSON object. The desktop app uses `~/.cuebar/storage` as the state directory by default. Declared settings use manifest defaults, then top-level settings, then optional `$commands` overrides:
 
 ```json
 {

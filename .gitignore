@@ -5,7 +5,7 @@
 *.exp
 *.o
 *.obj
-/bloodcast
+/cuebar
 node_modules/
 ._*
 .DS_Store

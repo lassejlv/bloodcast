@@ -624,7 +624,7 @@ static bool open() {
     type.lpfnWndProc = proc;
     type.hInstance = GetModuleHandleW(nullptr);
     type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    type.lpszClassName = L"BloodcastForm";
+    type.lpszClassName = L"CuebarForm";
     RegisterClassW(&type);
     panel = CreateWindowExW(WS_EX_CONTROLPARENT, type.lpszClassName, L"", WS_CHILD | WS_VSCROLL | WS_CLIPCHILDREN, 0, px(PanelHeader), px(PanelWidth), px(PanelBody),
                             look.window, nullptr, type.hInstance, nullptr);
@@ -717,5 +717,5 @@ void form_close() {
     panel = nullptr;
     paper = well = nullptr;
     caption = nullptr;
-    UnregisterClassW(L"BloodcastForm", GetModuleHandleW(nullptr));
+    UnregisterClassW(L"CuebarForm", GetModuleHandleW(nullptr));
 }

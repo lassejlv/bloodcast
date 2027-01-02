@@ -181,7 +181,7 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
     _window = [[Preferences alloc] initWithContentRect:NSMakeRect(0, 0, guideWidth, guideHeight)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
         backing:NSBackingStoreBuffered defer:NO];
-    _window.title = @"Welcome to Bloodcast";
+    _window.title = @"Welcome to Cuebar";
     _window.titleVisibility = NSWindowTitleHidden;
     _window.titlebarAppearsTransparent = YES;
     _window.movableByWindowBackground = YES;
@@ -270,7 +270,7 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
     NSString *title, *line, *next = @"Continue";
     switch (step) {
         case stepWelcome:
-            title = @"Welcome to Bloodcast";
+            title = @"Welcome to Cuebar";
             line = @"Apps, files, answers and commands. Just type what you want.";
             next = @"Get Started";
             [self buildDemo];
@@ -278,7 +278,7 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
         case stepShortcut:
             [self buildShortcut];
             title = _flags & 2 ? _tried ? @"That’s the one" : @"Open it from anywhere" : @"The shortcut is taken";
-            line = _flags & 2 ? _tried ? @"It works in every app. Press it again to hide Bloodcast." : @"Press the keys now to try it." : @"Another app uses it. Open Bloodcast from Applications for now.";
+            line = _flags & 2 ? _tried ? @"It works in every app. Press it again to hide Cuebar." : @"Press the keys now to try it." : @"Another app uses it. Open Cuebar from Applications for now.";
             break;
         case stepLook:
             title = @"Make it yours";
@@ -287,8 +287,8 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
             break;
         case stepAccess:
             _allowed = accessAllowed();
-            title = _allowed ? @"Bloodcast can paste for you" : @"Let Bloodcast paste for you";
-            line = _allowed ? @"All of this works now." : @"macOS asks you to add Bloodcast to a list first.";
+            title = _allowed ? @"Cuebar can paste for you" : @"Let Cuebar paste for you";
+            line = _allowed ? @"All of this works now." : @"macOS asks you to add Cuebar to a list first.";
             if (!_allowed) next = @"Allow…";
             [self buildAccess];
             break;
@@ -335,7 +335,7 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
         @{NSAccessibilityAnnouncementKey:[NSString stringWithFormat:@"%@. %@", title, line], NSAccessibilityPriorityKey:@(NSAccessibilityPriorityHigh)});
 }
 - (void)buildDemo {
-    NSImageView *mark = [NSImageView imageViewWithImage:[[NSImage alloc] initWithContentsOfFile:resource(@"icons/bloodcast.png")] ?: NSApp.applicationIconImage];
+    NSImageView *mark = [NSImageView imageViewWithImage:[[NSImage alloc] initWithContentsOfFile:resource(@"icons/cuebar.png")] ?: NSApp.applicationIconImage];
     mark.frame = NSMakeRect(guideWidth / 2 - 38, stageHeight - 80, 76, 76);
     [_stage addSubview:mark];
     NSView *panel = plate(NSMakeRect(90, 4, guideWidth - 180, 190));
@@ -438,7 +438,7 @@ static NSString *resource(NSString *name) { return [NSBundle.mainBundle.resource
     _tried = YES;
     for (Keycap *cap in _caps) cap.pressed = YES;
     _title.stringValue = @"That’s the one";
-    _line.stringValue = @"It works in every app. Press it again to hide Bloodcast.";
+    _line.stringValue = @"It works in every app. Press it again to hide Cuebar.";
     arrive(_title, 0, -5, 0.2);
     NSAccessibilityPostNotificationWithUserInfo(_window, NSAccessibilityAnnouncementRequestedNotification,
         @{NSAccessibilityAnnouncementKey:_title.stringValue, NSAccessibilityPriorityKey:@(NSAccessibilityPriorityHigh)});
