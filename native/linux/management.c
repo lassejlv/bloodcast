@@ -377,6 +377,41 @@ uint32_t bc_targets(uint8_t *out, size_t cap) {
     return UINT32_MAX;
 }
 
+uint32_t bc_frontmost(uint8_t *out, size_t cap) {
+#ifdef GDK_WINDOWING_X11
+    GdkDisplay *display = gdk_display_get_default();
+    if (!window || !GDK_IS_X11_DISPLAY(display)) return 0;
+    Display *x = gdk_x11_display_get_xdisplay(display);
+    gdk_x11_display_error_trap_push(display);
+    Window target = gtk_widget_get_visible(window) ? previous_window : foreground(x);
+    g_autofree char *name = NULL;
+    unsigned long pid = 0;
+    if (target && !own_window(x, target)) {
+        XClassHint hint = {0};
+        XGetClassHint(x, target, &hint);
+        const char *found = hint.res_class && *hint.res_class ? hint.res_class : hint.res_name;
+        if (found) name = clean_field(found, strlen(found));
+        if (hint.res_class) XFree(hint.res_class);
+        if (hint.res_name) XFree(hint.res_name);
+        property(x, target, "_NET_WM_PID", &pid, 1);
+    }
+    gdk_x11_display_error_trap_pop_ignored(display);
+    if (!name || !*name) return 0;
+    g_autofree char *link = g_strdup_printf("/proc/%lu/exe", pid);
+    g_autofree char *program = pid ? g_file_read_link(link, NULL) : NULL;
+    g_autofree char *path = program ? clean_field(program, strlen(program)) : g_strdup("");
+    g_autofree char *line = g_strdup_printf("%s\n%s\n\n%lu", name, path, target);
+    size_t len = strlen(line);
+    if (len > cap) return 0;
+    memcpy(out, line, len);
+    return (uint32_t)len;
+#else
+    (void)out;
+    (void)cap;
+    return 0;
+#endif
+}
+
 uint32_t bc_focus(uint32_t index) {
 #ifdef GDK_WINDOWING_X11
     if (index >= target_count) return 0;

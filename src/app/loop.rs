@@ -11,7 +11,7 @@ use crate::app::commands::{missing_selection, paste};
 use crate::app::events::handle;
 use crate::app::jobs::{Job, PipeChild, advance, now_ns, request_job, write_atomic};
 use crate::app::native::{self, flag, on_windows, path_in};
-use crate::app::navigation::{leave, navigate, patience, refresh};
+use crate::app::navigation::{leave, leave_silent, navigate, patience, refresh};
 use crate::app::preferences::{prepare_extensions, show_panel, welcome};
 use crate::app::state::{Page, State, Window};
 use crate::app::toasts::{Tone, present_toast, toast};
@@ -164,13 +164,18 @@ pub(crate) fn event_loop(s: &mut State) {
             handle(s, event, &input);
         }
         if mem::take(&mut s.hide) {
-            if s.hotkey {
+            if s.hotkey || s.tasks {
                 native::show(0);
                 leave(s);
+                s.leaving = !s.hotkey;
             } else {
                 s.quit = true;
             }
         }
+        if s.leaving && !s.tasks && !s.visible {
+            s.quit = true;
+        }
+        leave_silent(s, now_ns());
         sync_snippets(s);
         if mem::take(&mut s.save) {
             save_settings(s);
@@ -359,6 +364,11 @@ fn answer_extensions(s: &mut State, input: &mut [u8]) {
         let request = extension_ai(s, seq);
         s.outbox.push(request);
     }
+    for id in mem::take(&mut s.fronts) {
+        let count = native::frontmost(input) as usize;
+        let request = front_reply(&id, &String::from_utf8_lossy(&input[..count]));
+        s.outbox.push(request);
+    }
     for id in mem::take(&mut s.selections) {
         let count = native::selection(input) as usize;
         let text = String::from_utf8_lossy(&input[..count]);
@@ -373,6 +383,19 @@ fn answer_extensions(s: &mut State, input: &mut [u8]) {
             missing_selection(s);
         }
     }
+}
+
+/// Tells an extension about the app behind the launcher, which comes as a name, a path, a bundle
+/// identifier and a window, one per line.
+pub(crate) fn front_reply(id: &str, found: &str) -> String {
+    let fields: Vec<&str> = found.split('\n').collect();
+    let app = match fields[..] {
+        [name, path, bundle, window] if !name.is_empty() => json!({
+            "name": name, "localizedName": name, "path": path, "bundleId": bundle, "handle": window,
+        }),
+        _ => serde_json::Value::Null,
+    };
+    json!({"op": "frontmost", "id": id, "app": app}).to_string()
 }
 
 /// Puts the launcher away while an extension signs in, and brings it back afterwards.
@@ -434,6 +457,10 @@ fn paste_pending(s: &mut State) {
             toast(s, Tone::Failure, "Couldn’t paste or copy");
         }
     }
+    let secret = mem::take(&mut s.copy_pending);
+    if !secret.is_empty() && native::copy_concealed(0, secret.as_bytes()) != 1 {
+        toast(s, Tone::Failure, "Couldn’t copy");
+    }
     let file = mem::take(&mut s.file_pending);
     if !file.is_empty() {
         let pasted = if s.file_paste && can_paste {
@@ -445,12 +472,21 @@ fn paste_pending(s: &mut State) {
             s.hide = true;
         } else if pasted == 2 {
             // The dialog already said it was copied.
-        } else if native::copy_rich(4, file.as_bytes()) != 1 {
+        } else if !copy_file(s.file_concealed, file.as_bytes()) {
             toast(s, Tone::Failure, "Couldn’t copy the file");
         } else if s.file_paste {
             toast(s, Tone::Info, "Paste unavailable. Copied instead.");
         }
     }
+}
+
+fn copy_file(concealed: bool, file: &[u8]) -> bool {
+    let copy = if concealed {
+        native::copy_concealed
+    } else {
+        native::copy_rich
+    };
+    copy(4, file) == 1
 }
 
 pub(crate) fn collect_copy(s: &mut State, text: &mut [u8]) {

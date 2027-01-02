@@ -2,6 +2,7 @@ use std::path::Path;
 
 use crate::app::actions::can_pin;
 use crate::app::bindings::binding;
+use crate::app::jobs::now_ns;
 use crate::app::native::draws_pages;
 use crate::app::state::{Page, State};
 use crate::app::toasts::settle;
@@ -21,6 +22,9 @@ use crate::features::saved::shortcuts::shortcut_rows;
 use crate::search::catalog::{Kind, Row};
 use crate::search::files::file_rows;
 use crate::search::ranking::rank;
+
+/// How long, in nanoseconds, an extension gets to answer Escape before the launcher leaves it.
+const ANSWER_NS: u64 = 1_000_000_000;
 
 /// Rebuilds the rows of the current page and selects the first one.
 pub(crate) fn refresh(s: &mut State) {
@@ -143,6 +147,7 @@ pub(crate) fn navigate(s: &mut State, page: Page) {
         s.notes = Vec::new();
     }
     s.read_due = 0;
+    s.leave_due = 0;
     if matches!(s.page, Page::Store | Page::Product) && !matches!(page, Page::Store | Page::Product)
     {
         s.market_seq += 1;
@@ -259,6 +264,11 @@ pub(crate) fn back(s: &mut State) {
             return;
         }
     }
+    if s.page == Page::Plugin && !s.view.drawn {
+        // There's no page to go back from yet, and nobody to ask.
+        navigate(s, Page::Home);
+        return;
+    }
     if !s.query.is_empty() && !(s.page == Page::Plugin && s.depth > 0) {
         s.query.clear();
         if s.page == Page::Store {
@@ -288,6 +298,9 @@ pub(crate) fn back(s: &mut State) {
         s.reload_files = true;
     } else if s.page == Page::Plugin {
         s.outbox.push(r#"{"op":"back"}"#.to_owned());
+        if s.leave_due == 0 {
+            s.leave_due = now_ns() + ANSWER_NS;
+        }
     } else if s.page == Page::Product {
         s.page = Page::Store;
         s.query = s.store_query.clone();
@@ -304,6 +317,14 @@ pub(crate) fn back(s: &mut State) {
         navigate(s, Page::Home);
     } else {
         s.hide = true;
+    }
+}
+
+/// Leaves a command that didn't answer Escape in time. Going home also ends it.
+pub(crate) fn leave_silent(s: &mut State, now: u64) {
+    if s.leave_due != 0 && now >= s.leave_due {
+        navigate(s, Page::Home);
+        s.changed = true;
     }
 }
 

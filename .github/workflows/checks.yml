@@ -86,7 +86,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential pkg-config libgtk-3-dev libjson-glib-dev libsoup-3.0-dev libx11-dev \
-            libglib2.0-bin adwaita-icon-theme librsvg2-common xvfb xauth
+            libglib2.0-bin adwaita-icon-theme librsvg2-common xclip xvfb xauth
 
       # the image's own LLVM is too old for its Visual Studio headers
       - name: Use the Clang from Visual Studio
@@ -133,6 +133,14 @@ jobs:
 
       - name: Rust tests
         run: cargo test --locked
+
+      # On a Mac this runs on a pasteboard of its own, with the native tests below.
+      - name: Clipboard tests
+        if: runner.os != 'macOS'
+        run: |
+          display=
+          [[ "$RUNNER_OS" == Windows ]] || display="xvfb-run --auto-servernum"
+          $display cargo test --locked concealed_copies_carry -- --ignored
 
       - name: Native Mac tests
         if: runner.os == 'macOS'

@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -56,6 +57,8 @@ export class Files extends Context.Service<Files, {
   readonly makeFreshFolder: (dir: string) => Effect.Effect<void, FileError>;
   readonly makeStaging: (prefix: string) => Effect.Effect<string, FileError>;
   readonly rename: (from: string, to: string) => Effect.Effect<void, FileError>;
+  /** Puts a file in the place of another one. Windows refuses for a moment while another process reads that one. */
+  readonly replace: (from: string, to: string) => Effect.Effect<void, FileError>;
   /** Renames a folder. Windows keeps one in place while a command that just stopped is still leaving it. */
   readonly moveFolder: (from: string, to: string) => Effect.Effect<void, FileError>;
   /** Removes a file. A missing one is fine. */
@@ -63,6 +66,8 @@ export class Files extends Context.Service<Files, {
   /** Removes a folder and everything in it. A missing one is fine. */
   readonly removeFolder: (dir: string) => Effect.Effect<void, FileError>;
   readonly removeEmptyFolder: (dir: string) => Effect.Effect<void, FileError>;
+  /** Runs a step that no other process runs at the same time with the same lock file. */
+  readonly alone: <A, E, R>(lock: string, step: Effect.Effect<A, E, R>) => Effect.Effect<A, E | FileError, R>;
 }>()("@cuebar/Files") {
   static readonly layer = Layer.sync(Files, () => {
     const attempt = <A>(operation: string, file: string, run: () => A) =>
@@ -85,20 +90,37 @@ export class Files extends Context.Service<Files, {
       });
     };
     const rename = (from: string, to: string) => attempt("rename", from, () => fs.renameSync(from, to));
-    // This waits in place instead of through a schedule, because uninstalling is one uninterrupted step.
-    const moveFolder = (from: string, to: string) => attempt("moveFolder", from, () => {
-      for (let left = process.platform === "win32" ? 40 : 0; ; left--) {
+    // These wait in place instead of through a schedule, because uninstalling is one uninterrupted step and a cache answers at once.
+    const patiently = (operation: string, pause: number) => (from: string, to: string) => attempt(operation, from, () => {
+      for (let left = process.platform === "win32" ? 2000 / pause : 0; ; left--) {
         try {
           return fs.renameSync(from, to);
         } catch (error) {
           const code = error instanceof Error && "code" in error ? String(error.code) : "";
           if (!left || !["EBUSY", "EPERM", "EACCES"].includes(code)) throw error;
-          Bun.sleepSync(50);
+          Bun.sleepSync(pause);
         }
       }
     });
 
     return Files.of({
+      // SQLite locks the file through the system, which lets go even when a process is killed halfway. Nothing is stored in
+      // it. It's closed every time, because Windows can't remove a folder with an open file.
+      alone: (lock, step) => Effect.acquireUseRelease(
+        attempt("alone", lock, () => {
+          const database = new Database(lock, { create: true });
+          try {
+            database.run("PRAGMA busy_timeout = 5000");
+            database.run("BEGIN IMMEDIATE");
+            return database;
+          } catch (error) {
+            database.close();
+            throw error;
+          }
+        }),
+        () => step,
+        (database) => Effect.sync(() => { database.close(); }),
+      ),
       stat: (file) => attempt("stat", file, () => fs.statSync(file, { throwIfNoEntry: false })),
       lstat: (file) => attempt("lstat", file, () => fs.lstatSync(file, { throwIfNoEntry: false })),
       identity: (dir) => attempt("identity", dir, () => {
@@ -118,7 +140,8 @@ export class Files extends Context.Service<Files, {
       makeFreshFolder: (dir) => attempt("makeFreshFolder", dir, () => fs.mkdirSync(dir, { mode: 0o700 })),
       makeStaging: (prefix) => attempt("makeStaging", prefix, () => fs.mkdtempSync(prefix)),
       rename,
-      moveFolder,
+      replace: patiently("replace", 5),
+      moveFolder: patiently("moveFolder", 50),
       remove: (file) => attempt("remove", file, () => fs.rmSync(file, { force: true })),
       removeFolder: (dir) => attempt("removeFolder", dir, () => fs.rmSync(dir, { recursive: true, force: true })),
       removeEmptyFolder: (dir) => attempt("removeEmptyFolder", dir, () => fs.rmdirSync(dir)),

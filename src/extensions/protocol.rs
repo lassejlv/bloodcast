@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 
 use crate::app::native::draws_pages;
-use crate::app::navigation::{navigate, refresh};
+use crate::app::navigation::{dismiss, navigate, refresh};
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, plugin_toast, toast};
 use crate::extensions::background::background_reply;
@@ -72,6 +72,9 @@ pub(crate) struct Reply {
     pub(crate) error: String,
     pub(crate) done: bool,
     pub(crate) hide: bool,
+    /// Puts `input` in the search field, also when the page is the same.
+    pub(crate) reset: bool,
+    pub(crate) concealed: bool,
     pub(crate) more: bool,
     pub(crate) installed: bool,
     pub(crate) id: String,
@@ -86,6 +89,8 @@ pub(crate) struct ExtensionView {
     pub(crate) detail_ready: bool,
     pub(crate) form: bool,
     pub(crate) waiting_without_page: bool,
+    /// Whether the command has shown anything yet.
+    pub(crate) drawn: bool,
     pub(crate) pending: bool,
     pub(crate) choices: Vec<String>,
     pub(crate) choice: u64,
@@ -273,8 +278,16 @@ pub(crate) fn receive(s: &mut State, line: &str) {
             });
         }
         "paste" => s.paste_pending = response.text,
+        "copy" => s.copy_pending = response.text,
+        // Without a global shortcut nothing could bring the launcher back.
+        "hide" => {
+            if s.page == Page::Plugin && s.hotkey {
+                dismiss(s);
+            }
+        }
         "copy-file" | "paste-file" => {
             s.file_paste = response.topic == "paste-file";
+            s.file_concealed = response.concealed;
             s.file_pending = response.text;
         }
         "auth" => {
@@ -338,6 +351,9 @@ fn list_response(s: &mut State, response: Reply) {
 
 /// Shows what a running command drew, or goes home when it finished.
 fn page_response(s: &mut State, response: &Reply) {
+    if response.done || response.depth < s.depth {
+        s.leave_due = 0;
+    }
     if response.done {
         s.hide |= response.hide;
         s.plugin.clear();
@@ -362,9 +378,10 @@ fn page_response(s: &mut State, response: &Reply) {
             choices: response.choices.clone(),
             choice: response.choice,
             secret: response.secret,
+            drawn: true,
             ..ExtensionView::default()
         };
-        if response.depth != s.depth {
+        if response.depth != s.depth || response.reset {
             s.query = response.input.clone();
         }
         s.depth = response.depth;

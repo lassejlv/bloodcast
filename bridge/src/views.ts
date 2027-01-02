@@ -1,10 +1,12 @@
 import { createElement as h, type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { Form, type Navigation, SubmitForm, accessoryAction, changeField, formRows, formView, options } from "./forms.ts";
 import { iconPath } from "./icons.ts";
+import { endWhenIdle } from "./line.ts";
 import { type Markup, type Theme, createMarkup, text } from "./markup.ts";
 import type { Native } from "./native.ts";
 import type { Container, Node, Props, Value } from "./nodes.ts";
 import type { WorkerMessage, WorkerRequest } from "./protocol.ts";
+import { reason } from "./reason.ts";
 import { flush, mount } from "./renderer.ts";
 import type { Storage } from "./state.ts";
 
@@ -266,8 +268,14 @@ export interface ViewsApi extends Pick<Native, "Clipboard" | "open" | "showInFin
   readonly environment: { readonly assetsPath: string; readonly appearance: Theme; readonly commandName: string };
 }
 
-/** Draws the pages of a command, and runs what people do on them. */
-export function createViews(api: ViewsApi, send: (message: WorkerMessage) => void, fail: (error?: string) => void) {
+/** How long the page of a command that closed its own window stays alive after its last action. */
+const goodbye = 3000;
+
+/** Draws the pages of a command, and runs what people do on them. `explain` puts an error in words for the person. */
+export function createViews(
+  api: ViewsApi, send: (message: WorkerMessage) => void, fail: (error?: string) => void,
+  explain: (error: unknown) => string | undefined = reason,
+) {
   const assets = api.environment.assetsPath;
   const markup = createMarkup(assets, api.environment.appearance);
   const stack: Screen[] = [];
@@ -278,11 +286,19 @@ export function createViews(api: ViewsApi, send: (message: WorkerMessage) => voi
   let hide: boolean | undefined;
   let done = false;
   let opened = 0;
+  /** Puts this text in the search field with the next snapshot. */
+  let reset = false;
+  /** The command closed its page itself and goes on without it. */
+  let working = false;
+  let left = false;
+  /** Actions that haven't finished. */
+  let running = 0;
+  let farewell: NodeJS.Timeout | undefined;
 
   function publish(error?: string) {
     clearImmediate(scheduled);
     scheduled = undefined;
-    if (done) return send({ done, hide, message, style: style === "animated" ? undefined : style });
+    if (done) return conclude(error);
     const screen = current();
     if (!screen) return;
     const { rows: actions, view, details, ...snapshot } = rows(screen, assets, markup, {
@@ -300,14 +316,44 @@ export function createViews(api: ViewsApi, send: (message: WorkerMessage) => voi
     if (view && details) view.detail = view.split ? detailView(details[selected], markup, pageKey(screen)) : undefined;
     const page = {
       ...snapshot, view: view && JSON.stringify(view), selected, depth: stack.length - 1, input: snapshot.secret ? "" : screen.text,
-      message, style, error, done,
+      message, style, error, done, ...(reset && { reset }),
     };
+    reset = false;
     send(page);
     const count = view?.items?.length ?? 0;
     if (details) announce(screen, props, count ? screen.selected ?? null : null);
     if (details && count < 12) loadMore();
     message = "";
     style = undefined;
+  }
+  /** Reports that the page is gone, and after that only what the command still has to say. */
+  function conclude(error?: string) {
+    if (error) {
+      message = error;
+      style = "failure";
+    }
+    if (!working) return send({ done, hide, message, style: style === "animated" ? undefined : style });
+    if (!left) {
+      left = true;
+      send({ done, hide, message, style, working });
+      endWhenIdle();
+      sayGoodbye();
+    } else if (message || style) {
+      send({ topic: "toast", message, style });
+    }
+    message = "";
+    style = undefined;
+  }
+  /** Takes the pages away once the actions are done, so their timers don't keep the process busy. */
+  function sayGoodbye() {
+    clearTimeout(farewell);
+    if (!left || running) return;
+    farewell = setTimeout(() => { for (const screen of stack.splice(0)) screen.unmount(); }, goodbye);
+    farewell.unref();
+  }
+  function leave() {
+    working = true;
+    close();
   }
   function announce(screen: Screen, props: Props, id: string | null) {
     if (screen.announced === id) return;
@@ -346,8 +392,9 @@ export function createViews(api: ViewsApi, send: (message: WorkerMessage) => voi
       number: ++opened, text: typeof input === "string" ? input : "", children: [], revisions: {}, update, unmount() {},
     };
     stack.push(screen);
-    screen.unmount = mount(screen, element, (error) =>
-      fail(signInCancelled(error) ? "Sign-in was cancelled." : "Could not render this extension view."));
+    screen.unmount = mount(screen, element, (error) => {
+      if (!left) fail(signInCancelled(error) ? "Sign-in was cancelled." : explain(error) ?? "Could not render this extension view.");
+    });
   }
   function pop() {
     if (stack.length <= 1) return close();
@@ -436,7 +483,7 @@ export function createViews(api: ViewsApi, send: (message: WorkerMessage) => voi
 
   async function dispatch(request: WorkerRequest) {
     const screen = current();
-    if (!screen) return;
+    if (!screen || left) return;
     const root = screen.children[0];
     switch (request.op) {
       case "confirm":
@@ -480,10 +527,30 @@ export function createViews(api: ViewsApi, send: (message: WorkerMessage) => voi
   }
   return {
     notify, push, components,
-    closeMainWindow: async () => { hide = true; close(); },
-    popToRoot: async () => { while (stack.length > 1) pop(); },
+    /** Closes the launcher. The page is gone with it, unless the extension asks to keep it. */
+    async closeMainWindow({ popToRootType }: { readonly popToRootType?: unknown } = {}) {
+      if (popToRootType === "suspended") return send({ topic: "hide" });
+      hide = true;
+      leave();
+    },
+    popToRoot: async () => leave(),
+    async clearSearchBar() {
+      const screen = current();
+      if (!screen || done) return;
+      const typed = screen.text;
+      screen.text = "";
+      screen.selected = undefined;
+      reset = true;
+      if (typed) flush(() => screen.children[0]?.props.onSearchTextChange?.(""));
+      update();
+    },
     /** Handles what the host sends. Nothing happens before the first page is open. */
-    receive(request: WorkerRequest) { dispatch(request).catch(() => publish("Extension action failed.")); },
+    receive(request: WorkerRequest) {
+      running++;
+      dispatch(request)
+        .catch((error) => publish(signInCancelled(error) ? "Sign-in was cancelled." : explain(error) ?? "Extension action failed."))
+        .finally(() => { running--; sayGoodbye(); });
+    },
     start(Command: ComponentType<Value>, props: object) { push(h(Command, props)); },
   };
 }

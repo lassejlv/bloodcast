@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type Boundary, Thrown } from "./boundary.ts";
+import { answered } from "./line.ts";
 import { Launcher } from "./protocol.ts";
 
 class AIError extends Schema.TaggedError<AIError>()("AIError", { message: Schema.String }) {}
@@ -38,7 +39,7 @@ export function createAI(boundary: Boundary<Launcher>, allowed: boolean) {
       ));
     }, { once: true });
     yield* launcher.send({ topic: "ai", seq, text: prompt });
-    return yield* Deferred.await(answer);
+    return yield* answered(Deferred.await(answer));
   });
 
   /** Answers with a promise that can also be listened to, the way Raycast's does. */

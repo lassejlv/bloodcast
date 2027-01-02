@@ -13,6 +13,12 @@ const topic = <const Name extends string, const Fields extends Schema.Struct.Fie
 
 const flag = loose(Schema.Boolean);
 
+/** The app behind the launcher. `handle` is its window on Windows. */
+const FrontApp = Schema.Struct({
+  name: Schema.String, localizedName: Schema.String, path: Schema.String, bundleId: Schema.String, handle: Schema.String,
+});
+export type FrontApp = typeof FrontApp.Type;
+
 // Steps in a running command. `id` names a command without a page, and is empty for the one on screen.
 const steps = [
   op("search", { text: anything }),
@@ -26,6 +32,7 @@ const steps = [
   op("confirm", { id: loose(Schema.String), accepted: flag }),
   op("auth", { id: loose(Schema.String), url: loose(Schema.String) }),
   op("selection", { id: loose(Schema.String), text: loose(Schema.String) }),
+  op("frontmost", { id: loose(Schema.String), app: loose(FrontApp) }),
 ] as const;
 
 const Step = Schema.Union(steps);
@@ -129,16 +136,23 @@ export const WorkerTopic = Schema.Union([
   topic("auth", { text: Schema.String, style: Schema.String }),
   topic("auth-open", {}),
   topic("auth-close", {}),
-  topic("copy-file", { text: Schema.String }),
+  // Text that no clipboard history may keep. Other text goes straight to the clipboard.
+  topic("copy", { text: Schema.String }),
+  topic("copy-file", { text: Schema.String, concealed: flag }),
   topic("paste-file", { text: Schema.String }),
   topic("paste", { text: Schema.String }),
   topic("selection", {}),
+  topic("frontmost", {}),
+  // Closes the launcher, and keeps the page for when it opens again.
+  topic("hide", {}),
 ]);
 export type WorkerTopic = typeof WorkerTopic.Type;
 
 /** What a command shows now, or how it ended. The host passes the rest of it on as it is. */
 export const Snapshot = Schema.Struct({
   topic: Schema.optionalKey(Schema.Undefined), done: flag, hide: flag, error: loose(Schema.String), ...notice,
+  /** The page is gone, and the command finishes what it was doing. */
+  working: flag,
 });
 export interface Snapshot extends Schema.Schema.Type<typeof Snapshot> {}
 

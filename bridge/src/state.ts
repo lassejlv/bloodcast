@@ -30,24 +30,37 @@ const read = Effect.fnUntraced(function* (file: string) {
   );
 });
 
-/** A JSON object in a file, kept in memory after the first read. */
+/**
+ * A JSON object in a file. Every command of an extension shares it, and several can run at once, so a change starts from
+ * what's in the file and not from what this process read earlier.
+ */
 const openStore = Effect.fnUntraced(function* (file: string) {
   const files = yield* Files;
-  let data: Dictionary = yield* read(file);
-  const save = Effect.fnUntraced(function* (next: Dictionary) {
-    const tmp = `${file}.${process.pid}.tmp`;
-    yield* files.write(tmp, JSON.stringify(next), { fresh: true });
-    yield* files.rename(tmp, file);
-    data = next;
+  let data: Dictionary = {};
+  let version: string | undefined;
+  /** What's in the file now, read again only when another process replaced it. */
+  const load = Effect.gen(function* () {
+    const info = yield* files.stat(file);
+    const found = info ? [info.ino, info.size, info.mtimeMs].join() : "";
+    if (found !== version) {
+      data = yield* read(file);
+      version = found;
+    }
+    return data;
   });
-  return {
-    save,
-    get: (key: string) => own(data, key),
-    all: () => ({ ...data }),
-    set: (key: string, value: unknown) => Effect.suspend(() => save({ ...data, [key]: value })),
-    remove: (key: string) => Effect.suspend(() => save(without(data, key))),
-    clear: Effect.suspend(() => save({})),
-  };
+  yield* load;
+  const change = (edit: (values: Dictionary) => Dictionary) => files.alone(`${file}.lock`, Effect.gen(function* () {
+    const before = yield* load;
+    const next = edit(before);
+    if (next === before) return;
+    const tmp = `${file}.tmp`;
+    yield* files.remove(tmp);
+    yield* files.write(tmp, JSON.stringify(next), { fresh: true });
+    yield* files.replace(tmp, file);
+    version = undefined;
+    yield* load;
+  }));
+  return { load, change };
 });
 
 export interface SettingsContext {
@@ -100,7 +113,7 @@ export const preferenceData = Effect.fn("Settings.read")(function* (context: Set
 
   const save = Effect.fn("Settings.save")(function* (values: Dictionary) {
     const current = yield* openStore(file);
-    let next: Dictionary = current.all();
+    let next: Dictionary = yield* current.load;
     const scoped = () => dictionary(own(dictionary(next.$commands), command.name));
     const setScoped = (changed: Dictionary) => {
       next = { ...next, $commands: { ...dictionary(next.$commands), [command.name]: changed } };
@@ -120,7 +133,7 @@ export const preferenceData = Effect.fn("Settings.read")(function* (context: Set
       if (scope === "extension") next = { ...next, [name]: values[id] };
       else setScoped({ ...scoped(), [name]: values[id] });
     }
-    yield* current.save(next);
+    yield* current.change(() => next);
   });
   return { fields, save };
 });
@@ -137,17 +150,18 @@ export const openStorage = Effect.fn("Settings.open")(function* (settings: Setti
   const context = { ...settings, secrets: settings.secrets ?? secretStore(settings.remember ? settings.folder : undefined) };
   yield* files.makeFolder(state);
   const preferences = yield* preferenceValues(context);
-  if (!context.configure && (yield* preferenceData(context)).fields.some(({ name, required }) => required && isUnset(preferences[name]))) {
-    return undefined;
-  }
+  const { fields } = yield* preferenceData(context);
+  if (!context.configure && fields.some(({ name, required }) => required && isUnset(preferences[name]))) return undefined;
+  /** What must never show up in an error. */
+  const secrets = fields.flatMap(({ secret, resolved }) => secret && typeof resolved === "string" ? [resolved] : []);
   const storage = yield* openStore(path.join(state, "storage.json"));
   const cache = yield* openStore(path.join(state, "cache.json"));
   const LocalStorage = {
-    getItem: async (key: string) => storage.get(key),
-    setItem: (key: string, value: unknown) => boundary.promise(storage.set(key, value)),
-    removeItem: (key: string) => boundary.promise(storage.remove(key)),
-    allItems: async () => storage.all(),
-    clear: () => boundary.promise(storage.clear),
+    getItem: async (key: string) => own(await boundary.promise(storage.load), key),
+    setItem: (key: string, value: unknown) => boundary.promise(storage.change((values) => ({ ...values, [key]: value }))),
+    removeItem: (key: string) => boundary.promise(storage.change((values) => Object.hasOwn(values, key) ? without(values, key) : values)),
+    allItems: async () => ({ ...await boundary.promise(storage.load) }),
+    clear: () => boundary.promise(storage.change(() => ({}))),
   };
   type Listener = (key?: string, data?: unknown) => void;
   const subscriptions = new Map<string, Set<Listener>>();
@@ -166,25 +180,28 @@ export const openStorage = Effect.fn("Settings.open")(function* (settings: Setti
     notify(key?: string, data?: unknown) {
       for (const listener of this.listeners) listener(key, data);
     }
-    get values(): Dictionary { return dictionary(cache.get(this.namespace)); }
+    get values(): Dictionary { return dictionary(own(boundary.sync(cache.load), this.namespace)); }
+    #change(edit: (values: Dictionary) => Dictionary) {
+      boundary.sync(cache.change((all) => ({ ...all, [this.namespace]: edit(dictionary(own(all, this.namespace))) })));
+    }
     get(key: string) { return own(this.values, key); }
     has(key: string) { return Object.hasOwn(this.values, key); }
     set(key: string, value: unknown) {
-      boundary.sync(cache.set(this.namespace, { ...this.values, [key]: value }));
+      this.#change((values) => ({ ...values, [key]: value }));
       this.notify(key, value);
     }
     remove(key: string) {
       if (!this.has(key)) return false;
-      boundary.sync(cache.set(this.namespace, without(this.values, key)));
+      this.#change((values) => without(values, key));
       this.notify(key);
       return true;
     }
     clear({ notifySubscribers = true } = {}) {
-      boundary.sync(cache.remove(this.namespace));
+      boundary.sync(cache.change((all) => without(all, this.namespace)));
       if (notifySubscribers) this.notify();
     }
     get isEmpty() { return !Object.keys(this.values).length; }
   }
-  return { LocalStorage, Cache, getPreferenceValues: () => boundary.sync(preferenceValues(context)) };
+  return { secrets, LocalStorage, Cache, getPreferenceValues: () => boundary.sync(preferenceValues(context)) };
 });
 export type Storage = NonNullable<Effect.Success<ReturnType<typeof openStorage>>>;

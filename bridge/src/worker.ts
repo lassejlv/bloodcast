@@ -9,15 +9,18 @@ import { MenuBarExtra, createBar } from "./bars.ts";
 import { Thrown, makeBoundary } from "./boundary.ts";
 import { Files } from "./files.ts";
 import { Keyring } from "./keyring.ts";
+import { oldNames } from "./legacy.ts";
+import { answered } from "./line.ts";
 import { load } from "./load.ts";
 import type { Theme } from "./markup.ts";
-import { createNative, open, selection } from "./native.ts";
+import { createNative, getSelectedFinderItems, open, selection } from "./native.ts";
 import { Network } from "./network.ts";
 import type { Value } from "./nodes.ts";
 import { createOAuth } from "./oauth.ts";
 import { configure } from "./preferences.ts";
 import { Processes } from "./processes.ts";
-import { Job, Launcher, type WorkerMessage, WorkerRequest } from "./protocol.ts";
+import { type FrontApp, Job, Launcher, type WorkerMessage, WorkerRequest } from "./protocol.ts";
+import { reason } from "./reason.ts";
 import { runnable } from "./receipts.ts";
 import { isUnset, openStorage } from "./state.ts";
 import { secretStore } from "./tokens.ts";
@@ -45,24 +48,36 @@ const shortcuts = Object.fromEntries(Object.entries({
 }));
 
 const missing = (message: string) => async () => { throw new Error(message); };
+const noTabs = missing("Cuebar can’t read browser tabs yet.");
+const noWindows = missing("Cuebar can’t manage windows for extensions yet.");
 const unsupported = {
-  getSelectedFinderItems: missing("Unable to get selected Finder items."),
-  getFrontmostApplication: missing("Unable to get the frontmost application."),
-  getDefaultApplication: missing("Unable to get the default application."),
+  // Extensions ask `environment.canAccess` about these first, and it says no.
+  BrowserExtension: { getTabs: noTabs, getContent: noTabs },
+  WindowManagement: {
+    DesktopType: { User: "User", FullScreen: "FullScreen" },
+    getActiveWindow: noWindows, getWindowsOnActiveDesktop: noWindows, getDesktops: noWindows, setWindowBounds: noWindows,
+  },
   captureException() {},
 };
 
-/** A question for the app. Asking again leaves the one before without an answer. */
-function slot<A>() {
-  let waiting: Deferred.Deferred<A> | undefined;
+/**
+ * A question for the app. Asking again leaves the one before without an answer, because a yes to one dialog isn't a yes to
+ * another. With `alike` every question has the same answer, and everyone who waits gets it.
+ */
+function slot<A>(alike = false) {
+  const waiting = new Set<Deferred.Deferred<A>>();
   return {
     ask: (message: WorkerMessage) => Effect.gen(function* () {
       const answer = yield* Deferred.make<A>();
-      waiting = answer;
+      if (!alike) waiting.clear();
+      waiting.add(answer);
       yield* (yield* Launcher).send(message);
-      return yield* Deferred.await(answer);
+      return yield* answered(Deferred.await(answer));
     }),
-    answer: (value: A) => { if (waiting) Effect.runSync(Deferred.succeed(waiting, value)); },
+    answer: (value: A) => {
+      for (const answer of waiting) Effect.runSync(Deferred.succeed(answer, value));
+      waiting.clear();
+    },
   };
 }
 
@@ -97,6 +112,11 @@ interface ToastOptions {
 
 /** What handles the messages that come after the job. */
 let receive: (request: WorkerRequest) => void = () => {};
+/** Values that must never show up in an error, once they're known. */
+let secrets: ReadonlyArray<string> = [];
+const explain = (error: unknown) => signInCancelled(error) ? "Sign-in was cancelled." : reason(error, secrets);
+/** What handles an error that nobody caught. `thrown` is one that broke off whatever was running. */
+let stray: (error: unknown, thrown: boolean) => void = (error) => end(explain(error));
 
 const start = Effect.fn("Worker.start")(function* (job: Job) {
   const { command, manifest, assets, state, entry, folder } = job;
@@ -109,8 +129,10 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   }
   const account = job.remember ? folder : undefined;
   const settings = { state, manifest, command, folder, remember: job.remember, configure: job.configure, secrets: secretStore(account) };
-  const storage = yield* openStorage(settings, boundary);
-  if (!storage) return yield* launcher.send({ topic: "setup" });
+  const opened = yield* openStorage(settings, boundary);
+  if (!opened) return yield* launcher.send({ topic: "setup" });
+  const { secrets: known, ...storage } = opened;
+  secrets = known;
   if (!job.configure && command.arguments?.some(({ name, required }) => required && isUnset(args[String(name)]))) {
     return yield* fail("This command requires arguments.");
   }
@@ -129,7 +151,8 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   const confirmation = slot<boolean>();
   const signedIn = slot<string>();
   const launched = slot<Extract<WorkerRequest, { op: "launched" }>>();
-  const selected = slot<string>();
+  const selected = slot<string>(true);
+  const front = slot<FrontApp | undefined>(true);
   /** The pages, once one is open. */
   let shown: Views | undefined;
   receive = (request) => {
@@ -139,6 +162,7 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
       case "launched": launched.answer(request); break;
       case "ai": ai.receive(request); break;
       case "selection": selected.answer(request.text ?? ""); break;
+      case "frontmost": front.answer(request.app); break;
     }
     shown?.receive(request);
   };
@@ -146,6 +170,13 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   const getSelectedText = Effect.fn("Api.getSelectedText")(function* () {
     const text = yield* process.platform === "linux" ? selection() : selected.ask({ topic: "selection" });
     return text || (yield* fail("Unable to get selected text."));
+  });
+
+  const getFrontmostApplication = Effect.fn("Api.getFrontmostApplication")(function* () {
+    const found = yield* front.ask({ topic: "frontmost" });
+    if (!found) return yield* fail("Unable to get the frontmost application.");
+    const { handle: _, bundleId, ...app } = found;
+    return { ...app, ...(bundleId && { bundleId }) };
   });
 
   const confirm = Effect.fn("Api.confirm")(function* ({ title, message = "", primaryAction }: AlertOptions) {
@@ -238,10 +269,6 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
       account,
       signIn: process.platform !== "linux" && job.remember ? (url, scheme) => signIn(url, scheme).pipe(Effect.provide(services)) : undefined,
     }),
-    copyTextToClipboard: native.Clipboard.copy,
-    pasteText: native.Clipboard.paste,
-    readTextFromClipboard: native.Clipboard.readText,
-    clearClipboard: native.Clipboard.clear,
     environment,
     Icon: new Proxy({}, { get: (_, key) => `raycast://icons/${String(key)}` }),
     Color: Object.fromEntries(["Blue", "Green", "Magenta", "Orange", "Purple", "Red", "Yellow", "PrimaryText", "SecondaryText"]
@@ -253,6 +280,8 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     MenuBarExtra,
     launchCommand: (options: LaunchOptions) => boundary.promise(launchCommand(options)),
     getSelectedText: () => boundary.promise(getSelectedText()),
+    getFrontmostApplication: () => boundary.promise(getFrontmostApplication()),
+    getSelectedFinderItems: () => boundary.promise(front.ask({ topic: "frontmost" }).pipe(Effect.flatMap(getSelectedFinderItems))),
     AI: ai.api,
     updateCommandMetadata: async ({ subtitle }: { readonly subtitle?: unknown } = {}) => {
       post({ topic: "subtitle", subtitle: subtitle == null ? "" : String(subtitle) });
@@ -260,8 +289,10 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     showHUD: async (title: unknown) => notify(String(title)),
     Toast,
     showToast,
+    PopToRootType: { Default: "default", Immediate: "immediate", Suspended: "suspended" },
     closeMainWindow: async () => { hide = true; },
     popToRoot: async () => {},
+    clearSearchBar: async () => {},
     async confirmAlert(options: AlertOptions) {
       const accepted = await boundary.promise(confirm(options));
       if (!background) (accepted ? options.primaryAction : options.dismissAction)?.onAction?.();
@@ -271,9 +302,12 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
     openCommandPreferences: () => openPreferences(),
   };
 
+  /** What the first versions of Raycast drew instead of an exported component. */
+  let rendered: Value;
+  const addOldNames = () => Object.defineProperties(api, Object.getOwnPropertyDescriptors(oldNames(api, (element) => { rendered = element; })));
   const addViews = () => {
-    const made = createViews(api, post, end);
-    Object.assign(api, made.components, { closeMainWindow: made.closeMainWindow, popToRoot: made.popToRoot });
+    const made = createViews(api, post, end, explain);
+    Object.assign(api, made.components, { closeMainWindow: made.closeMainWindow, popToRoot: made.popToRoot, clearSearchBar: made.clearSearchBar });
     return made;
   };
   const present = (page: Views, component: Value, props: object) => {
@@ -297,16 +331,26 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   if (bar) Object.assign(api, createViews(api, post, end).components);
   if (command.mode === "view" || job.configure) views = addViews();
   if (views && job.configure) return present(views, yield* preferences(views), {});
+  addOldNames();
+  let lastStray = "";
+  stray = (error, thrown) => {
+    const text = explain(error) ?? "Something went wrong in this extension.";
+    // Whoever waits for a broken command waits forever, and a page is still there to use.
+    if (thrown && !views && !bar) return end(text);
+    if (text !== lastStray) notify(text, "failure");
+    lastStray = text;
+  };
 
-  const Command = yield* load(entry, api, job.release === true).pipe(
+  const loaded = yield* load(entry, api, job.release === true).pipe(
     Effect.mapError(() => fail("Could not load command. Check its source, dependencies and supported APIs.")),
   );
+  const Command: Value = typeof loaded !== "function" && rendered ? () => rendered : loaded;
   const props = { arguments: args, launchType, launchContext: job.launchContext, fallbackText: job.fallbackText };
   if (views) return present(views, Command, props);
   if (bar) {
     const element: ReactElement = h(Command, props);
     return createBar(post, end, {
-      assets, theme, fallbackIcon: command.icon ?? manifest.icon, live: job.live, right: job.right,
+      assets, theme, fallbackIcon: command.icon ?? manifest.icon, live: job.live, right: job.right, explain,
     }).start(element, job.pick);
   }
   yield* Effect.tryPromise({ try: async () => Command(props), catch: (cause) => new Thrown({ cause }) });
@@ -314,11 +358,10 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   if (!views) post({ hide, message, style: style === "animated" ? undefined : style, done: true });
 });
 
-/** Ends the command with an error. What an extension threw stays here, because it can hold anything. */
+/** Ends the command with an error. */
 const report = (cause: Cause.Cause<unknown>) => Effect.sync(() => {
   const error = Cause.squash(cause);
-  if (error instanceof CommandError) return end(error.message);
-  end(signInCancelled(error instanceof Thrown ? error.cause : error) ? "Sign-in was cancelled." : undefined);
+  end(error instanceof CommandError ? error.message : explain(error instanceof Thrown ? error.cause : error));
 });
 
 const services = Layer.mergeAll(
@@ -340,6 +383,8 @@ export function work(early: ReadonlyArray<unknown>) {
       Effect.flatMap(start), Effect.catchCause(report), Effect.provide(services),
     ));
   };
+  process.on("uncaughtException", (error) => stray(error, true));
+  process.on("unhandledRejection", (error) => stray(error, false));
   early.forEach(take);
   process.on("message", take);
   process.on("disconnect", () => process.exit());

@@ -26,7 +26,7 @@ const bundled: ZipEntry[] = [
   ["sample/node_modules/.raycast-shared-dependencies", "{}"],
   ["sample/node_modules/utility/index.js", 'module.exports = "Loaded";'],
   ["sample/words.js", `
-    require("node:fs").writeFileSync(process.env.RUN_MARKER, "ran");
+    require("node:fs").writeFileSync("../../marker", "ran");
     const {showHUD}=require("@raycast/api");
     module.exports.default=async()=>showHUD(require("utility"));`],
   ["sample/browse.js", `
@@ -48,8 +48,7 @@ test("installs a ZIP without evaluating it and runs both prebuilt modes through 
   const { dir, root, extension, fetch } = fixture(t);
   const marker = path.join(dir, "marker");
   const state = path.join(dir, "state");
-  const host = spawn(bridge.command, bridge.args(root, state),
-    { env: { ...process.env, RUN_MARKER: marker } });
+  const host = spawn(bridge.command, bridge.args(root, state));
   t.after(() => host.stdin.end());
   const lines = bridge.linesOf(host);
   async function send(request: object) {

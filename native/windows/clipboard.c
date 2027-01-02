@@ -11,7 +11,21 @@ BOOL panel_clipboard(void) {
 
 void panel_clipboard_seen(void) { ui.sequence = GetClipboardSequenceNumber(); }
 
-uint32_t bc_copy(const uint8_t *text, size_t len) {
+static BOOL mark(const wchar_t *format) {
+    HGLOBAL data = GlobalAlloc(GHND, sizeof(DWORD));
+    if (data && SetClipboardData(RegisterClipboardFormatW(format), data)) return TRUE;
+    if (data) GlobalFree(data);
+    return FALSE;
+}
+
+// Keeps what's being copied out of Windows' clipboard history, other devices and clipboard managers.
+// The clipboard has to be open. A zero in the last two means no.
+static BOOL markConcealed(void) {
+    return mark(L"ExcludeClipboardContentFromMonitorProcessing") && mark(L"CanIncludeInClipboardHistory") &&
+           mark(L"CanUploadToCloudClipboard");
+}
+
+static uint32_t copyText(const uint8_t *text, size_t len, BOOL concealed) {
     wchar_t *value = wide(text, len);
     if (!value) return 0;
     size_t bytes = (wcslen(value) + 1) * sizeof(wchar_t);
@@ -23,13 +37,16 @@ uint32_t bc_copy(const uint8_t *text, size_t len) {
     }
     free(value);
     if (dest && panel_clipboard()) {
-        BOOL ok = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, data);
+        // Marked first, so there's no moment when it's readable without the marks.
+        BOOL ok = EmptyClipboard() && (!concealed || markConcealed()) && SetClipboardData(CF_UNICODETEXT, data);
         CloseClipboard();
         if (ok) return 1;
     }
     if (data) GlobalFree(data);
     return 0;
 }
+
+uint32_t bc_copy(const uint8_t *text, size_t len) { return copyText(text, len, FALSE); }
 
 uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len);
 
@@ -220,13 +237,13 @@ static HGLOBAL pngDib(const uint8_t *data, size_t len) {
     return NULL;
 }
 
-uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
+static uint32_t copyRich(uint32_t kind, const uint8_t *data, size_t len, BOOL concealed) {
     if (!data || !len || len > RichLimit || (kind != 3 && kind != 4)) return 0;
     HGLOBAL handle = kind == 4 ? fileDrop(data, len) : pngDib(data, len);
     if (!handle) return 0;
     BOOL ok = FALSE;
     if (panel_clipboard()) {
-        if (EmptyClipboard()) {
+        if (EmptyClipboard() && (!concealed || markConcealed())) {
             if (kind == 3) {
                 HGLOBAL png = GlobalAlloc(GMEM_MOVEABLE, len);
                 void *buffer = png ? GlobalLock(png) : NULL;
@@ -246,6 +263,12 @@ uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
     }
     if (handle) GlobalFree(handle);
     return ok;
+}
+
+uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) { return copyRich(kind, data, len, FALSE); }
+
+uint32_t bc_copy_concealed(uint32_t kind, const uint8_t *data, size_t len) {
+    return kind ? copyRich(kind, data, len, TRUE) : copyText(data, len, TRUE);
 }
 
 uint32_t bc_clipboard(uint8_t *text, size_t capacity) {

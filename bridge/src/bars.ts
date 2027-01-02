@@ -2,6 +2,7 @@ import { createElement as h, type ReactNode } from "react";
 import { type Picture, type Theme, createMarkup, text } from "./markup.ts";
 import type { Container, Node, Props, Value } from "./nodes.ts";
 import type { WorkerMessage } from "./protocol.ts";
+import { reason } from "./reason.ts";
 import { flush, mount } from "./renderer.ts";
 
 export const MenuBarExtra = Object.assign((props: Props) => h("bar", props), {
@@ -32,13 +33,15 @@ export interface BarOptions {
   readonly live?: boolean | undefined;
   /** The line was chosen with the right mouse button. */
   readonly right?: boolean | undefined;
+  /** Puts an error in words for the person. */
+  readonly explain?: (error: unknown) => string | undefined;
 }
 
 type Handler = (event: { readonly type: "left-click" | "right-click" }) => unknown;
 
 /** Draws a menu bar command, runs the chosen line and ends once the menu has settled. */
 export function createBar(
-  send: (message: WorkerMessage) => void, fail: (error?: string) => void, { assets, theme, fallbackIcon, live, right }: BarOptions,
+  send: (message: WorkerMessage) => void, fail: (error?: string) => void, { assets, theme, fallbackIcon, live, right, explain = reason }: BarOptions,
 ) {
   const markup = createMarkup(assets, theme);
   const screen: Container = { children: [], update };
@@ -103,14 +106,14 @@ export function createBar(
     }
     picked = undefined;
     busy = true;
-    Promise.resolve(flush(() => run({ type: right ? "right-click" : "left-click" }))).then(() => { busy = false; update(); }, () => fail("The menu bar action failed."));
+    Promise.resolve(flush(() => run({ type: right ? "right-click" : "left-click" }))).then(() => { busy = false; update(); }, (error) => fail(explain(error) ?? "The menu bar action failed."));
   }
   function finish() { send({ done: true }); }
   function update() { scheduled ??= setImmediate(publish); }
   return {
     start(element: ReactNode, pick: string | undefined) {
       picked = pick;
-      mount(screen, element, () => fail("Could not render this menu bar command."));
+      mount(screen, element, (error) => fail(explain(error) ?? "Could not render this menu bar command."));
     },
   };
 }

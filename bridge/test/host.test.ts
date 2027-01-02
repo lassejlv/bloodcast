@@ -328,5 +328,5 @@ test("extensions never see the keys of the AI providers", async (t) => {
     const { showHUD } = require("@raycast/api");
     module.exports = () => showHUD(Object.keys(process.env).filter((name) => name.startsWith("CUEBAR_")).join());` }, {},
   { CUEBAR_OPENAI_KEY: "secret", CUEBAR_ANTHROPIC_KEY: "secret", CUEBAR_OPENAI_MODEL: "model" });
-  assert.equal((await send({ op: "run", id: "sample/env" })).message, "CUEBAR_OPENAI_MODEL");
+  assert.equal((await send({ op: "run", id: "sample/env" })).message, "");
 });
