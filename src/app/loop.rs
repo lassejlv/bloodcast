@@ -323,7 +323,10 @@ pub(crate) fn event_loop(s: &mut State) {
         if mem::take(&mut s.view.detail_ready) {
             native::detail(s.view.detail.as_bytes());
         }
-        present_toast(s);
+        // A launcher that is about to close does so first, or the toast would go next to it.
+        if !s.hide {
+            present_toast(s);
+        }
         if let Some(question) = s.question.take() {
             let cancel = if question.cancel.is_empty() {
                 "Cancel"
@@ -335,7 +338,7 @@ pub(crate) fn event_loop(s: &mut State) {
                 question.message.as_bytes(),
                 question.verb.as_bytes(),
                 cancel.as_bytes(),
-                dialog_icon(&question.icon).as_bytes(),
+                question.icon.as_bytes(),
                 flag(question.destructive) | flag(question.remember) << 1,
             );
             s.outbox.push(
@@ -393,17 +396,6 @@ fn answer_extensions(s: &mut State, input: &mut [u8]) {
             missing_selection(s);
         }
     }
-}
-
-/// GTK shows files. The other systems read the whole description.
-fn dialog_icon(icon: &str) -> String {
-    if !cfg!(target_os = "linux") {
-        return icon.to_owned();
-    }
-    serde_json::from_str::<serde_json::Value>(icon)
-        .ok()
-        .and_then(|icon| icon["file"].as_str().map(str::to_owned))
-        .unwrap_or_default()
 }
 
 /// Tells an extension about the app behind the launcher, which comes as a name, a path, a bundle

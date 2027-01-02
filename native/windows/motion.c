@@ -215,9 +215,11 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len, const uint8_t *cho
     for (int i = 0; i < 2; ++i)
         if (ui.toastChoices[i]) buttons += choiceWidth(dc, ui.toastChoices[i]) + px(ToastButtonGap);
     ReleaseDC(ui.toast, dc);
-    BOOL wraps = width > px(ToastText);
     // The space after the text is 14 px before a button and 16 px at the end.
-    placeToast(min(width, px(ToastText)) + px(tone ? 52 : 32) + (buttons ? buttons - px(2) : 0), px(wraps ? 52 : 36));
+    int rest = px(tone ? 52 : 32) + (buttons ? buttons - px(2) : 0);
+    // Long buttons take their room from the text, so the toast is never wider than the launcher.
+    int most = min(px(ToastText), px(Width) - rest);
+    placeToast(min(width, most) + rest, px(width > most ? 52 : 36));
     BOOL replacing = IsWindowVisible(ui.toast) && toastMotion.kind != ToastOut;
     SetWindowTextW(ui.toast, message);
     ShowWindow(ui.toast, SW_SHOWNOACTIVATE);

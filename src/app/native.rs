@@ -354,7 +354,7 @@ pub(crate) fn confirm(title: &[u8], message: &[u8], verb: &[u8], destructive: u3
 /// Asks with a picture and two buttons of its own. Bit 0 of `flags` is for something destructive, and
 /// bit 1 offers not to ask again. The answer has bit 0 for yes, and bit 1 for not asking again.
 ///
-/// The picture is JSON, and on Linux the path of a file.
+/// The picture is JSON.
 pub(crate) fn ask(
     title: &[u8],
     message: &[u8],

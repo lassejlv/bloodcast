@@ -111,27 +111,29 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len, const uint8_t *cho
         }
         NSString *message = [str(text, len) stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
         CGFloat left = tone == ToastInfo ? 16 : 36;
+        NSMutableArray<ToastButton *> *buttons = [NSMutableArray new];
+        // Long buttons take their room from the text, so the toast is never wider than the launcher.
+        CGFloat most = panelWidth - left - 14;
+        if (clen) for (NSString *title in [str(choices, clen) componentsSeparatedByString:@"\n"]) {
+            ToastButton *button = toastChoice(title, (NSInteger)buttons.count);
+            [buttons addObject:button];
+            most -= NSWidth(button.frame) + 6;
+        }
         NSTextField *line = label(message, NSZeroRect, 13, NSFontWeightMedium, NSColor.labelColor);
-        CGFloat width = ceil(line.fittingSize.width);
-        BOOL wraps = width > toastTextWidth;
+        CGFloat width = ceil(line.fittingSize.width), limit = MIN(toastTextWidth, most);
+        BOOL wraps = width > limit;
         if (wraps) {
-            width = toastTextWidth;
+            width = limit;
             line.lineBreakMode = NSLineBreakByWordWrapping;
             line.maximumNumberOfLines = 2;
             line.cell.truncatesLastVisibleLine = YES;
         }
         CGFloat height = wraps ? 52 : pillHeight;
         line.frame = NSMakeRect(left, wraps ? 9 : 10, width, wraps ? 34 : 16);
-        NSMutableArray<ToastButton *> *buttons = [NSMutableArray new];
-        CGFloat right = left + width + 16;
-        if (clen) {
-            right -= 2;
-            for (NSString *title in [str(choices, clen) componentsSeparatedByString:@"\n"]) {
-                ToastButton *button = toastChoice(title, (NSInteger)buttons.count);
-                [button setFrameOrigin:NSMakePoint(right, (height - toastButton) / 2)];
-                [buttons addObject:button];
-                right = NSMaxX(button.frame) + 6;
-            }
+        CGFloat right = left + width + (buttons.count ? 14 : 16);
+        for (ToastButton *button in buttons) {
+            [button setFrameOrigin:NSMakePoint(right, (height - toastButton) / 2)];
+            right = NSMaxX(button.frame) + 6;
         }
         NSRect bounds = NSMakeRect(0, 0, right, height);
 

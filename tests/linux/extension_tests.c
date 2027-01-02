@@ -19,6 +19,9 @@ void bc_row(uint32_t index, const uint8_t *group, size_t glen, const uint8_t *ti
 void bc_end(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen, const uint8_t *text, size_t dlen,
             uint32_t loading);
 void bc_action(uint32_t index, const uint8_t *label, size_t len, uint32_t filter);
+void bc_toast(uint32_t tone, const uint8_t *text, size_t len, const uint8_t *choices, size_t clen, uint32_t number);
+uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, size_t ml, const uint8_t *verb, size_t vl,
+                    const uint8_t *no, size_t nl, const uint8_t *icon, size_t il, uint32_t flags);
 SoupSession *picture_session(void);
 
 #define TEXT(value) (const uint8_t *)(value), strlen(value)
@@ -570,6 +573,71 @@ static void side_panel(void) {
     g_assert_cmpint(gtk_widget_get_allocated_width(results), ==, WIDTH);
 }
 
+static void find_button(GtkWidget *widget, gpointer data) {
+    struct { const char *title; GtkWidget *found; } *wanted = data;
+    if (GTK_IS_BUTTON(widget) && !g_strcmp0(gtk_button_get_label(GTK_BUTTON(widget)), wanted->title)) wanted->found = widget;
+    else if (GTK_IS_CONTAINER(widget)) gtk_container_forall(GTK_CONTAINER(widget), find_button, data);
+}
+
+static GtkWidget *button_in(GtkWidget *widget, const char *title) {
+    struct { const char *title; GtkWidget *found; } wanted = {title, NULL};
+    find_button(widget, &wanted);
+    g_assert_nonnull(wanted.found);
+    return wanted.found;
+}
+
+// The next event about a toast, or 0 when none comes.
+static uint32_t toast_reply(void) {
+    for (int i = 0; i < 20; i++) {
+        uint32_t event = bc_poll(10, typed, sizeof typed);
+        if ((event & 0xff) == 61) return event >> 8;
+    }
+    return 0;
+}
+
+static void toast_buttons(void) {
+    GtkRequisition size;
+    bc_toast(1, TEXT("Saved"), TEXT(""), 1);
+    gtk_widget_get_preferred_size(toast, NULL, &size);
+    g_assert_cmpint(size.height, ==, 36);
+
+    bc_toast(2, TEXT("Upload failed"), TEXT("Retry\nCopy Error"), 7);
+    gtk_widget_get_preferred_size(toast, NULL, &size);
+    g_assert_cmpint(size.height, ==, 36);
+    gtk_button_clicked(GTK_BUTTON(button_in(toast, "Copy Error")));
+    g_assert_cmpuint(toast_reply(), ==, 7 << 2 | 1);
+    gtk_button_clicked(GTK_BUTTON(button_in(toast, "Retry")));
+    g_assert_cmpuint(toast_reply(), ==, 0);
+
+    bc_toast(2, TEXT("Could not upload quarterly-report-final.pdf: The server closed the connection before the whole file was sent."),
+             TEXT("Try Uploading the File Again\nCopy the Full Error Message"), 8);
+    gtk_widget_get_preferred_size(toast, NULL, &size);
+    g_assert_cmpint(size.width, <=, WIDTH);
+    bc_toast(0, TEXT(""), TEXT(""), 9);
+    g_assert_null(toast);
+}
+
+static gboolean answer_dialog(gpointer ticks) {
+    g_autoptr(GList) windows = gtk_window_list_toplevels();
+    GtkWidget *dialog = NULL;
+    for (GList *each = windows; each; each = each->next) if (GTK_IS_MESSAGE_DIALOG(each->data)) dialog = each->data;
+    g_assert_nonnull(dialog);
+    // Enter cancels, and doesn't tick the checkbox.
+    g_assert_true(gtk_window_get_focus(GTK_WINDOW(dialog)) == button_in(dialog, "Keep"));
+    g_assert_cmpuint(middle(image_in(dialog, 0)), ==, 0xff0000ff);
+    if (ticks) gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(button_in(dialog, "Don’t ask again")), TRUE);
+    gtk_button_clicked(GTK_BUTTON(button_in(dialog, ticks ? "Delete" : "Keep")));
+    return G_SOURCE_REMOVE;
+}
+
+static void dialogs(void) {
+    const char *icon = "{\"fill\":[0,0,255,255]}";
+    for (int ticks = 0; ticks < 2; ticks++) {
+        g_timeout_add(50, answer_dialog, GINT_TO_POINTER(ticks));
+        g_assert_cmpuint(bc_confirm(TEXT("Delete?"), TEXT(""), TEXT("Delete"), TEXT("Keep"), TEXT(icon), 3), ==, ticks ? 3 : 0);
+    }
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     // Without a desktop session there is no accessibility bus, and its warning would end the run.
@@ -591,6 +659,8 @@ int main(int argc, char **argv) {
     g_test_add_func("/extension/form-keys", form_keys);
     g_test_add_func("/extension/form-choices", form_choices);
     g_test_add_func("/extension/side-panel", side_panel);
+    g_test_add_func("/extension/toast-buttons", toast_buttons);
+    g_test_add_func("/extension/dialogs", dialogs);
     int failed = g_test_run();
     bc_close();
     return failed;

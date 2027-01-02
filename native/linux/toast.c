@@ -105,6 +105,8 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len, const uint8_t *cho
     if (clen) {
         g_autofree char *titles = string(choices, clen);
         g_auto(GStrv) parts = g_strsplit(titles, "\n", 2);
+        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        gtk_style_context_add_class(gtk_widget_get_style_context(row), "choices");
         for (guint i = 0; parts[i]; i++) {
             GtkWidget *button = gtk_button_new_with_label(parts[i]);
             GtkWidget *title = gtk_bin_get_child(GTK_BIN(button));
@@ -113,8 +115,9 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len, const uint8_t *cho
             gtk_widget_set_can_focus(button, FALSE);
             gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
             g_signal_connect(button, "clicked", G_CALLBACK(choose), GUINT_TO_POINTER(i));
-            pack(body, button, FALSE);
+            pack(row, button, FALSE);
         }
+        pack(body, row, FALSE);
         gtk_style_context_add_class(gtk_widget_get_style_context(body), "offers");
         gtk_widget_add_events(toast, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
         g_signal_connect(toast, "enter-notify-event", G_CALLBACK(hover_toast), NULL);
@@ -122,6 +125,12 @@ void bc_toast(uint32_t tone, const uint8_t *text, size_t len, const uint8_t *cho
     }
     gtk_widget_show_all(body);
     int width;
+    // Long buttons take their room from the text, so the toast is never wider than the launcher.
+    for (int chars = TOAST_CHARS; chars > 20; chars--) {
+        gtk_widget_get_preferred_width(body, NULL, &width);
+        if (width <= WIDTH) break;
+        gtk_label_set_max_width_chars(GTK_LABEL(line), chars);
+    }
     gtk_widget_get_preferred_width(line, NULL, &width);
     gtk_widget_set_size_request(line, width, -1);
     place_toast();
