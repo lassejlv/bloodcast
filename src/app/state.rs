@@ -88,6 +88,9 @@ pub(crate) struct State {
     pub(crate) market_error: String,
     pub(crate) market_platform: u64,
     pub(crate) product_remote: bool,
+    /// Installed extensions that have another release in the Store.
+    pub(crate) updates: Vec<Item>,
+    pub(crate) updates_due: u64,
     pub(crate) image_offset: u64,
     pub(crate) page: Page,
     pub(crate) dir: String,
@@ -229,6 +232,8 @@ impl Default for State {
             market_error: String::new(),
             market_platform: 0,
             product_remote: false,
+            updates: Vec::new(),
+            updates_due: 0,
             image_offset: 0,
             page: Page::Home,
             dir: String::new(),

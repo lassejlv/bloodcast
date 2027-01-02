@@ -19,7 +19,8 @@ import { Network } from "./network.ts";
 import { ocr } from "./ocr.ts";
 import { Processes } from "./processes.ts";
 import { type Launch, Request, type RunRequest, type Step, type WorkerTopic, operations } from "./protocol.ts";
-import { Releases, inspect } from "./releases.ts";
+import { inspect } from "./receipts.ts";
+import { Releases } from "./releases.ts";
 import { store } from "./store.ts";
 import { vault } from "./vault.ts";
 import { type Worker, Workers } from "./workers.ts";
@@ -78,7 +79,7 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
   const releases = yield* Releases;
   const workers = yield* Workers;
   const scope = yield* Effect.scope;
-  const market = yield* marketplace(root, state, reply);
+  const market = yield* marketplace(root, state, reply, (id) => quit(id));
   /** Work that finishes even when the app closes the connection meanwhile, like an install. */
   const jobs = yield* FiberSet.make<unknown, unknown>();
   const assistant = yield* FiberHandle.make<unknown, unknown>();
@@ -340,11 +341,15 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
     yield* reply({ ...result, items: [...result.items.filter((item) => !ids.has(item.id)), ...installed], topic: "store" });
   });
 
+  /** Ends the commands of an extension that run without a page. */
+  const quit = (id: string) => Effect.forEach([...others], ([command, { fiber }]) =>
+    fiber && command.startsWith(`${id}/`) ? Fiber.interrupt(fiber) : Effect.void, { discard: true });
+
   /** Removes any installed extension. Store copies are deleted, and everything else goes to the Trash. */
   const remove = Effect.fn("Host.remove")(function* (id: string) {
     const dir = path.join(root, id);
     if (!/^[\w-][\w.-]*$/.test(id) || !(yield* files.lstat(dir))?.isDirectory()) return { error: "This extension isn’t installed." };
-    for (const [command, session] of others) if (command.startsWith(`${id}/`)) yield* interrupt(session);
+    yield* quit(id);
     if ((yield* inspect(dir, id)).managed) {
       return yield* releases.uninstall(root, id).pipe(Effect.catchTag("ReleaseError", ({ message }) => Effect.succeed({ error: message })));
     }
@@ -460,7 +465,10 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
         yield* inBackground(market.images(request));
         return;
       case "market-stop": return yield* market.stop;
-      case "remote-install": case "remote-uninstall":
+      case "updates":
+        yield* inBackground(market.updates);
+        return;
+      case "remote-install": case "remote-update": case "remote-uninstall":
         yield* inBackground(market.change(request));
         return;
       case "store": case "install": case "uninstall":
@@ -480,6 +488,7 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
     }
   }, orReply({ error: "Unable to process request." }));
 
+  yield* releases.recover(root);
   yield* Stream.runForEach(lines, handle);
 
   // The app is gone or done asking. What it already asked for still gets its answer.

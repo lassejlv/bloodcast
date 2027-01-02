@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { crc32 } from "node:zlib";
 import * as Context from "effect/Context";
@@ -7,16 +6,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { Entry, ZipFile } from "yauzl";
 import { type FileError, Files } from "./files.ts";
+import { runsHere } from "./manifest.ts";
 import { Network, readBody } from "./network.ts";
+import {
+  type Inspection, InvalidRelease, MiB, type Release, check, inspect, invalid, maxEntries, maxExpanded, maxFile, orInvalid, receipt, sign, validPart,
+} from "./receipts.ts";
 import { anything, loose } from "./schemas.ts";
 
-// Every installed extension has one, so it keeps the app's old name. So does the one in store.ts.
-export const receipt = ".bloodcast-release";
-const MiB = 1024 * 1024;
 const maxDownload = 24 * MiB;
-const maxExpanded = 64 * MiB;
-const maxFile = 16 * MiB;
-const maxEntries = 2048;
 
 const Person = Schema.Struct({ name: anything, handle: anything, avatar: anything });
 
@@ -33,50 +30,17 @@ export const Listing = Schema.Struct({
 });
 export interface Listing extends Schema.Schema.Type<typeof Listing> {}
 
-/** What the Store shows for an installed release. The receipt holds the same fields. */
-export interface Release {
-  readonly id: string;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly author: string;
-  readonly source: string;
-  readonly storeUrl: string;
-  readonly commands: ReadonlyArray<string>;
-  readonly icon: string;
-}
-
-const Receipt = Schema.fromJsonString(Schema.Struct({
-  item: Schema.Struct({
-    id: Schema.String, title: loose(Schema.String), subtitle: loose(Schema.String), author: loose(Schema.String),
-    source: loose(Schema.String), storeUrl: loose(Schema.String), commands: Schema.Array(Schema.String), icon: loose(Schema.String),
-  }),
-  digest: Schema.String,
-}));
-
 const ReleaseManifest = Schema.fromJsonString(Schema.Struct({
   name: Schema.String, author: anything, icon: anything, commands: Schema.Array(Schema.Unknown),
 }));
-const ReleaseCommand = Schema.Struct({ name: Schema.String, mode: Schema.Literals(["view", "no-view"]), title: anything });
+const ReleaseCommand = Schema.Struct({ name: Schema.String, mode: anything, title: anything });
 
-/** Something about a release, its archive or its folder isn't as it should be. */
-class InvalidRelease extends Schema.TaggedError<InvalidRelease>()("InvalidRelease", {}) {}
-
-/** Why an install or uninstall didn't happen, in words that are safe to show. */
+/** Why an install, update or uninstall didn't happen, in words that are safe to show. */
 export class ReleaseError extends Schema.TaggedError<ReleaseError>()("ReleaseError", { message: Schema.String }) {}
 
-const invalid = Effect.fail(new InvalidRelease());
-const check = (condition: unknown) => condition ? Effect.void : invalid;
-const orInvalid = <A>(run: () => A) => Effect.try({ try: run, catch: () => new InvalidRelease() });
-const orInvalidPromise = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: () => new InvalidRelease() });
+const orInvalidPromise = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: () => new InvalidRelease({ reason: "unsafe" }) });
 
 const validName = (name: unknown): name is string => typeof name === "string" && /^[\w-][\w.-]{0,127}$/.test(name) && !name.endsWith(".");
-
-function validPart(name: string): boolean {
-  return name !== "" && name !== "." && name !== ".." && name.length <= 255 &&
-    !/[\x00-\x1f\x7f<>:"\\|?*]|[ .]$/.test(name) &&
-    !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(name) &&
-    !name.toLowerCase().startsWith(".bloodcast-");
-}
 
 /** The absolute path of the extensions folder, which can't be reached through links. */
 const rootPath = Effect.fnUntraced(function* (input: string) {
@@ -138,7 +102,7 @@ const unpack = Effect.fn("Releases.unpack")(function* (data: Buffer, id: string)
   const names = new Set<string>();
   const directories = new Set<string>();
   let total = 0;
-  yield* check(zip.entryCount <= maxEntries);
+  yield* check(zip.entryCount <= maxEntries, "too-many-files");
   const entries = zip.eachEntry();
   for (;;) {
     const next = yield* orInvalidPromise(() => entries.next());
@@ -162,10 +126,11 @@ const unpack = Effect.fn("Releases.unpack")(function* (data: Buffer, id: string)
       continue;
     }
     total += entry.uncompressedSize;
-    yield* check(name && total <= maxExpanded && entry.uncompressedSize <= maxFile);
+    yield* check(name);
+    yield* check(total <= maxExpanded && entry.uncompressedSize <= maxFile, "too-large");
     files.set(name, yield* readEntry(zip, entry));
   }
-  yield* check(directories.size + files.size <= maxEntries);
+  yield* check(directories.size + files.size <= maxEntries, "too-many-files");
   const paths = [...directories, ...files.keys()].map((name) => name.toLowerCase());
   yield* check(new Set(paths).size === paths.length);
   return { files, directories: [...directories].sort() } satisfies Archive;
@@ -184,8 +149,8 @@ const metadata = Effect.fnUntraced(function* (listing: Listing, id: string, file
   const manifest = yield* Schema.decodeUnknownEffect(ReleaseManifest)(data.toString());
   yield* check(manifest.name === id);
   const commands = manifest.commands.filter(Schema.is(ReleaseCommand))
-    .filter(({ name }) => validName(name) && files.get(`${name}.js`)?.length);
-  yield* check(commands.length && commands.length <= 256);
+    .filter(({ name, mode }) => runsHere(mode) && validName(name) && files.get(`${name}.js`)?.length);
+  yield* check(commands.length && commands.length <= 256, "unsupported");
   // The receipt is compared as text, so this order is part of it.
   const item: Release = {
     id,
@@ -198,56 +163,6 @@ const metadata = Effect.fnUntraced(function* (listing: Listing, id: string, file
     icon: text(manifest.icon),
   };
   return item;
-});
-
-/**
- * The receipt of an installed release: what it is, and a hash of everything in its folder and where that is on the disk.
- * `item` is hashed and written the way it's given, so a receipt being checked has to come in as it was parsed.
- */
-const fingerprint = Effect.fn("Releases.fingerprint")(function* (dir: string, item: unknown) {
-  const files = yield* Files;
-  const info = yield* files.identity(dir);
-  yield* check(info.folder);
-  const digest = createHash("sha256").update(JSON.stringify([item, String(info.dev), String(info.ino)]));
-  let remaining = maxExpanded;
-  let count = 0;
-  const visit: (folder: string, depth: number) => Effect.Effect<void, InvalidRelease | FileError> =
-    Effect.fnUntraced(function* (folder, depth) {
-      yield* check(depth <= 24);
-      for (const name of [...(yield* files.names(folder))].sort()) {
-        if (!depth && name === receipt) continue;
-        yield* check(++count <= maxEntries && validPart(name));
-        const file = path.join(folder, name);
-        if ((yield* files.lstat(file))?.isDirectory()) {
-          digest.update(JSON.stringify([depth, name, "directory"]));
-          yield* visit(file, depth + 1);
-        } else {
-          const data = yield* files.readOwned(file, Math.min(remaining, maxFile));
-          remaining -= data.length;
-          digest.update(JSON.stringify([depth, name, data.length])).update(data);
-        }
-      }
-    });
-  yield* visit(dir, 0);
-  return JSON.stringify({ item, digest: digest.digest("hex") });
-});
-
-/** What a folder's receipt says it is. It's only managed while nothing in it has changed. */
-export const inspect = Effect.fn("Releases.inspect")(function* (dir: string, id: string) {
-  const files = yield* Files;
-  const modified: Release & { managed: boolean } = {
-    id, title: id, subtitle: "Modified installation", icon: "", author: "", source: "", storeUrl: "", commands: [], managed: false,
-  };
-  return yield* Effect.gen(function* () {
-    yield* check((yield* files.lstat(dir))?.isDirectory());
-    const raw = (yield* files.readOwned(path.join(dir, receipt), MiB)).toString();
-    const { item } = yield* Schema.decodeUnknownEffect(Receipt)(raw);
-    yield* check(item.id === id);
-    const written: { item: unknown } = yield* orInvalid(() => JSON.parse(raw));
-    yield* check(raw === (yield* fingerprint(dir, written.item)));
-    const { title = "", subtitle = "", author = "", source = "", storeUrl = "", icon = "" } = item;
-    return { id, title, subtitle, author, source, storeUrl, commands: item.commands, icon, managed: true };
-  }).pipe(Effect.orElseSucceed(() => modified));
 });
 
 /** The file of a release's icon. Its folder is checked step by step, so it can't point outside the extension. */
@@ -266,8 +181,7 @@ export const releaseIcon = Effect.fnUntraced(function* (assets: string, icon: un
   return "";
 });
 
-export interface InstalledRelease extends Release {
-  readonly managed: boolean;
+export interface InstalledRelease extends Inspection {
   readonly installed: true;
   readonly remote: true;
 }
@@ -288,28 +202,39 @@ const installed = Effect.fn("Releases.installed")(function* (input: string) {
   return items;
 });
 
-const install = Effect.fn("Releases.install")(function* (input: string, listing: Listing) {
+/** Who publishes an extension and its name there, from its page in the Store. */
+export const publisher = (storeUrl: string | undefined) => /^https:\/\/(?:www\.)?raycast\.com\/([\w-][\w.-]*\/[\w-][\w.-]*)$/.exec(storeUrl ?? "")?.[1];
+
+/** The commit a release was built from. Its source link names it, in receipts of every version. */
+export const revision = (sourceUrl: string | undefined) => /\/tree\/([0-9a-f]{40})\//.exec(sourceUrl ?? "")?.[1];
+
+const failing = (message: string) => Effect.mapError(() => new ReleaseError({ message }));
+const unavailable = "This release is not available for installation.";
+const refusals: Readonly<Record<InvalidRelease["reason"], string>> = {
+  "too-large": "This extension is too large. The limit is 24 MB to download, 64 MB unpacked and 16 MB per file.",
+  "too-many-files": "This extension has too many files. The limit is 2,048.",
+  unsupported: "Cuebar can’t run any of this extension’s commands on this system.",
+  unsafe: "This download is damaged or unsafe, so it wasn’t installed.",
+};
+const refused = ({ reason }: InvalidRelease) => new ReleaseError({ message: refusals[reason] });
+
+const locate = Effect.fnUntraced(function* (input: string, { name: id, access, status, kill_listed_at }: Listing) {
+  if (!validName(id) || !validPart(id)) return yield* invalid;
+  yield* check(access === "public" && status === "active" && !kill_listed_at);
+  const root = yield* rootPath(input);
+  return { id, root, target: path.join(root, id) };
+}, failing(unavailable));
+
+/** Downloads and checks a release, and puts it in place once it's complete. Nothing is left behind when it can't. */
+const deliver = Effect.fnUntraced(function* (
+  listing: Listing, id: string, root: string, message: string, place: (staging: string) => Effect.Effect<void, InvalidRelease | FileError, Files>,
+) {
   const files = yield* Files;
-  const failing = (message: string) => Effect.mapError(() => new ReleaseError({ message }));
-
-  const { id, root, target } = yield* Effect.gen(function* () {
-    const id = listing.name;
-    if (!validName(id) || !validPart(id)) return yield* invalid;
-    yield* check(listing.access === "public" && listing.status === "active" && !listing.kill_listed_at);
-    const root = yield* rootPath(input);
-    return { id, root, target: path.join(root, id) };
-  }).pipe(failing("This release is not available for installation."));
-  const occupied = files.lstat(target).pipe(Effect.map(Boolean));
-  if (yield* occupied.pipe(failing("This release is not available for installation."))) {
-    return yield* new ReleaseError({ message: "This extension folder is already occupied." });
-  }
-
-  const archive = yield* download(listing.download_url).pipe(failing("Download failed. Refresh the store and try again."));
-  const { item, contents } = yield* Effect.gen(function* () {
-    const contents = yield* unpack(archive, id);
-    return { contents, item: yield* metadata(listing, id, contents.files) };
-  }).pipe(failing("This release is incompatible, unsafe or exceeds the size limit."));
-
+  const archive = yield* download(listing.download_url).pipe(Effect.mapError((error) => error._tag === "NetworkError" && error.reason === "too-large"
+    ? refused(new InvalidRelease({ reason: "too-large" }))
+    : new ReleaseError({ message: "Download failed. Refresh the store and try again." })));
+  const contents = yield* unpack(archive, id).pipe(Effect.mapError(refused));
+  const item = yield* metadata(listing, id, contents.files).pipe(Effect.mapError((error) => refused(error._tag === "InvalidRelease" ? error : new InvalidRelease({ reason: "unsafe" }))));
   yield* Effect.gen(function* () {
     yield* rootPath(root);
     yield* files.makeFolder(root);
@@ -318,15 +243,66 @@ const install = Effect.fn("Releases.install")(function* (input: string, listing:
       (staging) => Effect.gen(function* () {
         for (const folder of contents.directories) yield* files.makeFreshFolder(path.join(staging, folder));
         for (const [name, data] of contents.files) yield* files.write(path.join(staging, name), data, { fresh: true });
-        yield* files.write(path.join(staging, receipt), yield* fingerprint(staging, item), { fresh: true });
-        yield* check(!(yield* occupied));
-        yield* files.rename(staging, target);
+        yield* sign(staging, item);
+        yield* place(staging);
       }),
-      // Nothing is left here once the folder has its final name.
+      // An update leaves the earlier version here.
       (staging) => Effect.ignore(files.removeFolder(staging)),
     );
-  }).pipe(failing("Could not safely install this extension."));
+  }).pipe(failing(message));
+  return item;
+});
+
+const install = Effect.fn("Releases.install")(function* (input: string, listing: Listing) {
+  const files = yield* Files;
+  const { id, root, target } = yield* locate(input, listing);
+  const occupied = files.lstat(target).pipe(Effect.map(Boolean));
+  if (yield* occupied.pipe(failing(unavailable))) {
+    return yield* new ReleaseError({ message: "This extension folder is already occupied." });
+  }
+  const item = yield* deliver(listing, id, root, "Could not safely install this extension.", Effect.fnUntraced(function* (staging) {
+    yield* check(!(yield* occupied));
+    yield* files.rename(staging, target);
+  }));
   return { message: `Installed ${item.title}.` };
+});
+
+const aside = ".update-";
+
+/** Puts back a version that an update had moved aside when the app or the computer stopped. */
+const recover = Effect.fn("Releases.recover")(function* (input: string) {
+  const files = yield* Files;
+  const root = yield* rootPath(input);
+  for (const folder of yield* files.entries(root)) {
+    const id = folder.name.slice(aside.length);
+    if (!folder.isDirectory() || !folder.name.startsWith(aside) || !validName(id)) continue;
+    const earlier = path.join(root, folder.name);
+    const target = path.join(root, id);
+    yield* files.lstat(target).pipe(
+      Effect.flatMap((current) => current ? files.removeFolder(earlier) : files.rename(earlier, target)), Effect.ignore,
+    );
+  }
+}, (effect) => Effect.ignore(effect));
+
+/** Replaces an installed release with the one in the Store. The installed one stays until the new one is complete. */
+const update = Effect.fn("Releases.update")(function* (input: string, listing: Listing, quit: Effect.Effect<void>) {
+  const files = yield* Files;
+  const { id, root, target } = yield* locate(input, listing);
+  const owner = publisher((yield* inspect(target, id)).storeUrl);
+  if (!owner || owner !== publisher(listing.store_url)) {
+    return yield* new ReleaseError({ message: "This extension has another publisher now. Uninstall it to install theirs." });
+  }
+  const earlier = path.join(root, aside + id);
+  const message = "Couldn’t replace this extension. The installed version hasn’t changed.";
+  const item = yield* deliver(listing, id, root, message, (staging) => Effect.gen(function* () {
+    yield* quit;
+    yield* recover(root);
+    yield* check((yield* files.lstat(target))?.isDirectory());
+    yield* files.moveFolder(target, earlier);
+    yield* files.moveFolder(staging, target).pipe(Effect.tapError(() => files.moveFolder(earlier, target)));
+    yield* Effect.ignore(files.rename(earlier, staging));
+  }).pipe(Effect.uninterruptible));
+  return { message: `Updated ${item.title}.` };
 });
 
 const uninstall = Effect.fn("Releases.uninstall")(function* (input: string, id: string) {
@@ -359,6 +335,10 @@ const uninstall = Effect.fn("Releases.uninstall")(function* (input: string, id: 
 export class Releases extends Context.Service<Releases, {
   readonly installed: (root: string) => Effect.Effect<ReadonlyArray<InstalledRelease>>;
   readonly install: (root: string, listing: Listing) => Effect.Effect<{ readonly message: string }, ReleaseError>;
+  /** Replaces an installed release. `quit` ends its running commands, right before its folder is swapped. */
+  readonly update: (root: string, listing: Listing, quit: Effect.Effect<void>) => Effect.Effect<{ readonly message: string }, ReleaseError>;
+  /** Finishes or undoes updates that were cut off. */
+  readonly recover: (root: string) => Effect.Effect<void>;
   readonly uninstall: (root: string, id: string) => Effect.Effect<{ readonly message: string }, ReleaseError>;
 }>()("@cuebar/Releases") {
   static readonly layer = Layer.effect(Releases, Effect.gen(function* () {
@@ -366,6 +346,8 @@ export class Releases extends Context.Service<Releases, {
     return Releases.of({
       installed: (root) => installed(root).pipe(Effect.provide(services)),
       install: (root, listing) => install(root, listing).pipe(Effect.provide(services)),
+      update: (root, listing, quit) => update(root, listing, quit).pipe(Effect.provide(services)),
+      recover: (root) => recover(root).pipe(Effect.provide(services)),
       uninstall: (root, id) => uninstall(root, id).pipe(Effect.provide(services)),
     });
   }));

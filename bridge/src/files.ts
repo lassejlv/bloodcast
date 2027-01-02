@@ -48,6 +48,8 @@ export class Files extends Context.Service<Files, {
   readonly readOwned: (file: string, limit: number) => Effect.Effect<Buffer, FileError>;
   // Files and folders made here are private to the user.
   readonly write: (file: string, data: string | Uint8Array, options?: WriteOptions) => Effect.Effect<void, FileError>;
+  /** Lets a file start as a program. */
+  readonly allowRunning: (file: string) => Effect.Effect<void, FileError>;
   /** Makes a folder and the ones above it. */
   readonly makeFolder: (dir: string) => Effect.Effect<void, FileError>;
   /** Makes one folder, and fails when it exists already. */
@@ -111,6 +113,7 @@ export class Files extends Context.Service<Files, {
       readOwned,
       write: (file, data, { fresh = false, flush = false } = {}) => attempt("write", file, () =>
         fs.writeFileSync(file, data, { mode: 0o600, flag: fresh ? "wx" : "w", flush })),
+      allowRunning: (file) => attempt("allowRunning", file, () => fs.chmodSync(file, 0o700)),
       makeFolder: (dir) => attempt("makeFolder", dir, () => { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); }),
       makeFreshFolder: (dir) => attempt("makeFreshFolder", dir, () => fs.mkdirSync(dir, { mode: 0o700 })),
       makeStaging: (prefix) => attempt("makeStaging", prefix, () => fs.mkdtempSync(prefix)),

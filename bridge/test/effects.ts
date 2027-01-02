@@ -37,6 +37,8 @@ const service = Context.get(releasesLive, Releases);
 export const releases = {
   installed: (root: string) => Effect.runSync(service.installed(root)),
   install: (root: string, listing: Listing) => Effect.runPromise(outcome(service.install(root, listing))),
+  update: (root: string, listing: Listing, quit: Effect.Effect<void> = Effect.void) => Effect.runPromise(outcome(service.update(root, listing, quit))),
+  recover: (root: string) => Effect.runSync(service.recover(root)),
   uninstall: (root: string, id: string) => Effect.runSync(outcome(service.uninstall(root, id))),
 };
 

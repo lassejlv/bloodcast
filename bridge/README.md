@@ -35,7 +35,7 @@ extensions/
     node_modules/
 ```
 
-`package.json` must declare `commands` with `name`, `title` and `mode` (`view` or `no-view`). Entries are resolved as `src/<name>` or `src/<name>/index` with a `.tsx`, `.ts`, `.jsx` or `.js` suffix. Malformed manifests, missing entries, hidden folders, symlinked extension directories and other modes are skipped.
+`package.json` must declare `commands` with `name`, `title` and `mode` (`view`, `no-view`, or `menu-bar` on macOS and Windows). Entries are resolved as `src/<name>` or `src/<name>/index` with a `.tsx`, `.ts`, `.jsx` or `.js` suffix. Malformed manifests, missing entries, hidden folders, symlinked extension directories and other modes are skipped.
 
 Review the source, manifest, lockfile and dependency tree. If the extension uses packages other than React and `@raycast/api`, prepare them **before launching**, e.g. `npm ci --omit=dev --ignore-scripts` in the reviewed extension folder when it has an npm lockfile. `@raycast/utils` is an extension dependency, not a bridge shim.
 
@@ -43,7 +43,17 @@ Review the source, manifest, lockfile and dependency tree. If the extension uses
 
 `market` requests use Raycast’s `store_listings` and `store_listings/search` endpoints. They return a sequence-tagged `market` snapshot followed by `artwork` updates. Search text is sent to Raycast, not stored on disk. The cache contains public images, not release URLs. Canceled searches cannot replace newer results.
 
-Only `remote-install`, after a native confirmation, downloads a release. It must match the selected public listing and publisher. The bridge only fetches archives from `extensions.raycast-releases.com`, checks archive paths, size and structure, and installs without executing package scripts. Limits are 24 MiB downloaded, 64 MiB unpacked, 16 MiB per file and 2,048 entries. A `.bloodcast-release` receipt distinguishes these root-level JS commands from local source folders. The receipt detects changes; it is not a publisher signature. Uninstall refuses altered copies.
+Only `remote-install`, after a native confirmation, downloads a release. It must match the selected public listing and publisher. The bridge only fetches archives from `extensions.raycast-releases.com`, checks archive paths, size and structure, and installs without executing package scripts. Limits are 24 MiB downloaded, 64 MiB unpacked, 16 MiB per file and 2,048 entries, and a refused install says which one it hit. Programs, and scripts in `assets` that start with `#!`, get permission to run. Nothing else does, whatever the archive says.
+
+A `.bloodcast-release` receipt distinguishes these root-level JS commands from local source folders. It holds a hash of the whole folder and one of each code file. It detects changes; it is not a publisher signature.
+
+- **A command runs while the code of its release is unchanged.** Code is every shipped file outside `assets`, and the programs, scripts and libraries inside it. A file added outside `assets` counts too when Bun could load or follow it: JavaScript, `.node`, `.wasm`, `package.json`, `tsconfig.json`, `bunfig.toml`, or a name without an extension that takes the place of a shipped file.
+- **Extensions may write everything else**: pictures and data in `assets`, and new files anywhere. So a changed picture or data file goes unnoticed, and so does a program that an extension adds to its own `assets`. Only the release's own code, which is checked, decides what to do with those.
+- **Uninstall deletes only an unchanged folder.** The app moves any other copy to the Trash.
+
+Receipts from version 0.6 and earlier have only the hash of the whole folder. A copy that still matches gets a new receipt, and permission for its programs, before its next command runs. One that doesn't match has to be reinstalled.
+
+`updates` asks Raycast for the listing of each installed release, at its publisher's address, and answers `{"topic":"updates","items":[{"id":"…"}]}` with the ones built from another commit. `changed: true` marks a copy whose code has changed. `remote-update`, after a native confirmation, fetches the listing again and applies every check of an install. The publisher has to be the same. The new version is complete before the host ends the extension's running commands and swaps the folders. If that fails, or the app stops in between, the earlier version goes back in place, at the latest when the host next starts.
 
 **Trust boundary:** `list` inspects manifests and file metadata; only `run` starts a command. The bridge bundles it in memory with Bun and runs it in a disposable child process with the extension folder as its working directory. This separates lifecycle and console output, **not permissions**. Code and dependencies have the user's filesystem, clipboard, process, environment and network access. They can perform side effects, start other processes, or transmit data. Do not point this at unreviewed extensions. The host discards ordinary child stdout/stderr and returns generic runtime errors. Extension-defined rows, details and notifications are intentionally sent to the caller; don't log the protocol.
 
@@ -96,7 +106,7 @@ Commands without a page run next to the open one, one process per command. `refr
 - On macOS, `getApplications()` scans the launcher's application folders on demand. Pass a file path or URL to list its handlers through NSWorkspace. Linux and Windows return an empty list.
 - Copied and pasted files are forwarded to the native launcher.
 - Text clipboard, file/URL opening and Finder reveal use argument arrays and stdin, not a shell. Paste is forwarded to the native launcher. Rich clipboard history and OCR are launcher commands, not extension APIs.
-- `confirmAlert` shows a native dialog and waits for the answer. Quick Look, creating quicklinks and snippets, AI tools and compiled Swift or Rust helpers are unsupported. `getSelectedText` and similar calls reject the way Raycast does when nothing is selected.
+- `confirmAlert` shows a native dialog and waits for the answer. Quick Look, creating quicklinks and snippets, and AI tools are unsupported. Compiled helpers that ship in a release can start, but no public extension with one has been tried. `getSelectedText` and similar calls reject the way Raycast does when nothing is selected.
 - `MenuBarExtra` commands appear in the macOS menu bar, or in the Windows notification area, with sections, submenus, alternates and shortcuts. Each open menu gets its own bridge, because macOS blocks the app while a menu is open. `launchCommand` opens commands of the same extension directly and asks once per command of another. `interval` runs commands in the background after the user has run them once, and `updateCommandMetadata` changes the subtitle in search.
 - `AI.ask` sends `{"topic":"ai","seq":1}` to the app, which answers with `{"op":"ai"}` and the provider from Settings: a name for Ollama, OpenAI and Anthropic, or the `argv` of a command line tool. The prompt stays in the bridge. `model` and `creativity` are ignored, and the whole answer arrives as one `data` event. Background runs can't ask.
 - `getSelectedText` sends `{"topic":"selection"}` on macOS and Windows, and reads the primary selection on Linux.

@@ -11,6 +11,7 @@ use crate::app::preferences::show_panel;
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, toast};
 use crate::extensions::protocol::encode;
+use crate::extensions::store::{update_extension, update_label, update_note};
 use crate::search::catalog::{Kind, Row};
 use crate::search::ranking::{lower, rank};
 
@@ -138,13 +139,14 @@ pub(crate) fn extension_rows_of(s: &State, entry: &ManagedExtension) -> Vec<Row>
         }
         rows.push(row);
     }
-    let choices = [
+    let update = update_label(s, &entry.id).map(|label| (label.to_owned(), "arrow-down-circle"));
+    let choices = update.into_iter().chain([
         ("Configure Extension".to_owned(), "settings"),
         (toggle_label(entry), "power"),
         (reveal_label(), "folder"),
         ("Uninstall Extension…".to_owned(), "trash"),
-    ];
-    rows.extend(choices.into_iter().map(|(label, icon)| Row {
+    ]);
+    rows.extend(choices.map(|(label, icon)| Row {
         id: format!("extension:{label}"),
         title: label.clone(),
         kind: Kind::Product,
@@ -168,7 +170,7 @@ pub(crate) fn manage_rows(s: &mut State) -> Vec<Row> {
             ("refresh", "Reload Extensions", "rotate-cw"),
         ];
         list.iter()
-            .map(installed_row)
+            .map(|entry| installed_row(s, entry))
             .chain(more.map(|(id, title, icon)| Row {
                 id: id.to_owned(),
                 title: title.to_owned(),
@@ -188,7 +190,7 @@ pub(crate) fn manage_rows(s: &mut State) -> Vec<Row> {
     rows
 }
 
-fn installed_row(entry: &ManagedExtension) -> Row {
+fn installed_row(s: &State, entry: &ManagedExtension) -> Row {
     let titles: Vec<&str> = entry
         .commands
         .iter()
@@ -205,14 +207,23 @@ fn installed_row(entry: &ManagedExtension) -> Row {
             count => format!("{count} commands"),
         },
         keywords: titles.join(" "),
-        info: if entry.on { "" } else { "Disabled" }.to_owned(),
-        actions: vec![
-            "Show Commands".to_owned(),
-            "Configure Extension".to_owned(),
-            toggle_label(entry),
-            reveal_label(),
-            "Uninstall Extension…".to_owned(),
-        ],
+        info: match update_note(s, &entry.id) {
+            Some(note) => note,
+            None if entry.on => "",
+            None => "Disabled",
+        }
+        .to_owned(),
+        actions: ["Show Commands"]
+            .into_iter()
+            .chain(update_label(s, &entry.id))
+            .chain(["Configure Extension"])
+            .map(String::from)
+            .chain([
+                toggle_label(entry),
+                reveal_label(),
+                "Uninstall Extension…".to_owned(),
+            ])
+            .collect(),
         ..Row::default()
     }
 }
@@ -254,6 +265,10 @@ pub(crate) fn manage_action(s: &mut State, row: &Row, label: &str) {
         }
         "Enable Command" | "Disable Command" => {
             set_extension(s, &row.id, label == "Enable Command");
+        }
+        "Update Extension" | "Reinstall Extension" => {
+            let title = extension_title(s, &folder);
+            update_extension(s, &folder, &title);
         }
         "Uninstall Extension…" => remove_extension(s, &folder),
         _ => {

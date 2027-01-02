@@ -18,7 +18,7 @@ import { createOAuth } from "./oauth.ts";
 import { configure } from "./preferences.ts";
 import { Processes } from "./processes.ts";
 import { Job, Launcher, type WorkerMessage, WorkerRequest } from "./protocol.ts";
-import { inspect } from "./releases.ts";
+import { runnable } from "./receipts.ts";
 import { isUnset, openStorage } from "./state.ts";
 import { secretStore } from "./tokens.ts";
 import { type Views, createViews, signInCancelled } from "./views.ts";
@@ -104,8 +104,8 @@ const start = Effect.fn("Worker.start")(function* (job: Job) {
   const services = yield* Effect.context<Services>();
   const boundary = makeBoundary(services);
   const launcher = yield* Launcher;
-  if (job.release && !(yield* inspect(job.dir ?? "", folder)).managed) {
-    return yield* fail("This release has changed. Review it before running.");
+  if (job.release && !(yield* runnable(job.dir ?? "", folder))) {
+    return yield* fail("This extension’s code has changed. Reinstall it from the Store.");
   }
   const account = job.remember ? folder : undefined;
   const settings = { state, manifest, command, folder, remember: job.remember, configure: job.configure, secrets: secretStore(account) };

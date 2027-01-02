@@ -8,7 +8,7 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import { type SearchRequest, type ChangeRequest, listing, marketplace } from "../src/marketplace.ts";
 import { Network } from "../src/network.ts";
-import { ReleaseError, Releases } from "../src/releases.ts";
+import { type InstalledRelease, ReleaseError, Releases } from "../src/releases.ts";
 import type { Reply } from "./bridge.ts";
 import { boundary } from "./effects.ts";
 
@@ -22,22 +22,25 @@ const entry = {
   commands: [{ mode: "view", title: "View" }, { mode: "no-view", title: "Run" }, { mode: "menu-bar", title: "Widget" }],
 };
 
-function fixture(t: TestContext, send: Send) {
+function fixture(t: TestContext, send: Send, installed: ReadonlyArray<InstalledRelease> = []) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "market-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const events: Reply[] = [], changes: (string | undefined)[] = [];
   const releases = Releases.of({
-    installed: () => Effect.succeed([]),
+    installed: () => Effect.succeed(installed),
     install: (_root, e) => Effect.sync(() => { changes.push(e.name); return { message: "Installed" }; }),
+    update: (_root, e) => Effect.sync(() => { changes.push(`update ${e.name} ${e.commit_sha}`); return { message: "Updated" }; }),
+    recover: () => Effect.void,
     uninstall: () => Effect.fail(new ReleaseError({ message: "Not managed" })),
   });
   const scope = Scope.makeUnsafe();
-  const made = boundary.sync(marketplace(root, root, value => Effect.sync(() => { events.push(value); })).pipe(
+  const made = boundary.sync(marketplace(root, root, value => Effect.sync(() => { events.push(value); }), () => Effect.void).pipe(
     Scope.provide(scope), Effect.provideService(Releases, releases), Effect.provideService(Network, Network.from(send)),
   ));
   const market = {
     search: (request: SearchRequest) => boundary.promise(made.search(request)),
     change: (request: ChangeRequest) => boundary.promise(made.change(request)),
+    updates: () => boundary.promise(made.updates),
   };
   t.after(() => boundary.promise(Scope.close(scope, Exit.void)));
   return { market, events, changes, root };
@@ -48,7 +51,7 @@ test("public metadata includes real categories and counts, never the signed arch
   assert.ok(item);
   assert.equal(item.storeUrl, "https://www.raycast.com/example/test-extension");
   assert.equal(item.downloads, "152.3K");
-  assert.deepEqual(item.commands, ["View", "Run"]);
+  assert.deepEqual(item.commands, process.platform === "linux" ? ["View", "Run"] : ["View", "Run", "Widget"]);
   assert.deepEqual(item.categories, ["Productivity"]);
   assert.ok(!JSON.stringify(item).includes("verify="));
   for (const invalid of [{ access: "private" }, { status: "disabled" }, { kill_listed_at: 1 }, { name: "../test" }]) {
@@ -102,6 +105,65 @@ test("only a current listing and the same publisher can be installed", async t =
   await market.change(request);
   assert.deepEqual(changes, [entry.name]);
   assert.equal(events.at(-1)?.installed, true);
+});
+
+const source = (commit: string, name: string) => `https://github.com/raycast/extensions/tree/${commit}/extensions/${name}/`;
+const own = (id: string, changes: Partial<InstalledRelease> = {}): InstalledRelease => ({
+  id, title: id, subtitle: "", author: "example", icon: "", commands: [], managed: true, installed: true, remote: true,
+  source: source("a".repeat(40), id), storeUrl: `https://www.raycast.com/example/${id}`, ...changes,
+});
+/** Answers for single extensions the way Raycast does: each at the address of its publisher. */
+const offers = (commits: Readonly<Record<string, string>>, calls: string[] = []): Send => (url, { redirect }) => {
+  assert.equal(redirect, "error");
+  const address = String(url);
+  calls.push(address);
+  const name = address.slice(address.lastIndexOf("/") + 1);
+  const commit = commits[name];
+  return commit === undefined ? new Response("{}", { status: 404 }) : Response.json({
+    ...entry, name, commit_sha: commit, source_url: source(commit, name), store_url: `https://www.raycast.com/example/${name}`,
+  });
+};
+
+test("another release, or changed code, offers an update, and only Store copies are asked about", async t => {
+  const calls: string[] = [];
+  const { market, events } = fixture(t, offers({ old: "b".repeat(40), same: "a".repeat(40), broken: "a".repeat(40), plain: "main" }, calls), [
+    own("old"), own("same"), own("broken", { managed: false, changed: true }), own("plain"), own("gone"),
+    own("local", { storeUrl: "" }), own("elsewhere", { storeUrl: "https://example.com/example/elsewhere" }),
+    own("renamed", { storeUrl: "https://www.raycast.com/example/other" }),
+  ]);
+  await market.updates();
+  assert.deepEqual(JSON.parse(JSON.stringify(events)), [{ topic: "updates", items: [{ id: "old" }, { id: "broken", changed: true }] }]);
+  assert.deepEqual(calls.sort(), ["broken", "gone", "old", "plain", "same"].map((name) => `https://backend.raycast.com/api/v1/extensions/example/${name}`));
+});
+
+test("an extension that moved to another publisher isn't offered as an update", async t => {
+  const { market, events, changes } = fixture(t, () => Response.json({
+    ...entry, name: "old", source_url: source("b".repeat(40), "old"), store_url: "https://www.raycast.com/someone/old",
+  }), [own("old")]);
+  await market.updates();
+  assert.deepEqual(events[0]?.items, []);
+  await market.change({ op: "remote-update", id: "old" });
+  assert.match(events[1]?.error, /no longer offers/);
+  assert.deepEqual(changes, []);
+});
+
+test("an update takes the release that is in the Store now, and says when it can't be reached", async t => {
+  let online = true;
+  const { market, events, changes } = fixture(t, (url, options) => {
+    if (!online) throw new Error("hidden");
+    return offers({ old: "b".repeat(40) })(url, options);
+  }, [own("old")]);
+  await market.change({ op: "remote-update", id: "old" });
+  assert.deepEqual(changes, [`update old ${"b".repeat(40)}`]);
+  assert.equal(events[0]?.installed, true);
+  await market.change({ op: "remote-update", id: "missing" });
+  assert.ok(events[1]?.error);
+  online = false;
+  await market.change({ op: "remote-update", id: "old" });
+  assert.match(events[2]?.error, /reach Raycast/);
+  await market.updates();
+  assert.match(events[3]?.error, /check for updates/);
+  assert.equal(changes.length, 1);
 });
 
 test("only allowlisted artwork is fetched and the cache works without a second download", async t => {

@@ -10,7 +10,9 @@ use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, plugin_toast, toast};
 use crate::extensions::background::background_reply;
 use crate::extensions::manage::adopt;
-use crate::extensions::store::{market_response, refresh_store};
+use crate::extensions::store::{
+    market_response, refresh_in_place, refresh_store, updates_response,
+};
 use crate::features::ai::assistant::finish_ask;
 use crate::features::saved::history::{finish_ocr, vault_response};
 use crate::search::catalog::{Argument, Kind, Row};
@@ -28,6 +30,7 @@ pub(crate) struct Item {
     pub(crate) source: String,
     pub(crate) installed: bool,
     pub(crate) managed: bool,
+    pub(crate) changed: bool,
     pub(crate) remote: bool,
     pub(crate) available: bool,
     pub(crate) avatar: String,
@@ -215,6 +218,10 @@ pub(crate) fn receive(s: &mut State, line: &str) {
             market_response(s, &response);
             return;
         }
+        "updates" => {
+            updates_response(s, response);
+            return;
+        }
         "store" => {
             store_response(s, response);
             return;
@@ -319,8 +326,10 @@ fn list_response(s: &mut State, response: Reply) {
         })
         .collect();
     adopt(s, found);
-    if matches!(s.page, Page::Home | Page::Extensions | Page::Product) {
-        refresh(s);
+    match s.page {
+        Page::Home => refresh(s),
+        Page::Extensions | Page::Product => refresh_in_place(s),
+        _ => {}
     }
     if !response.error.is_empty() {
         toast(s, Tone::Failure, &response.error);

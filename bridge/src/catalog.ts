@@ -3,8 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Files } from "./files.ts";
 import { iconPath, isFile } from "./icons.ts";
-import { Command, Manifest } from "./manifest.ts";
-import { receipt, releaseIcon } from "./releases.ts";
+import { Command, Manifest, runsHere } from "./manifest.ts";
+import { receipt } from "./receipts.ts";
+import { releaseIcon } from "./releases.ts";
 import { Dictionary, anything } from "./schemas.ts";
 
 /** A command as the app lists it. */
@@ -68,8 +69,7 @@ export const catalog = Effect.fn("Catalog.read")(function* (root: string) {
       if (!isNamed(found) || !/^[\w-][\w.-]*$/.test(found.name)) continue;
       const { name, mode } = found;
       const id = `${folder}/${name}`;
-      if (mode !== "view" && mode !== "no-view" && !(mode === "menu-bar" && process.platform !== "linux")) continue;
-      if (commands.has(id)) continue;
+      if (!runsHere(mode) || commands.has(id)) continue;
       const command = yield* Schema.decodeUnknownEffect(Command)(found);
       const entry = release ? path.join(dir, `${name}.js`) : suffixes.map((suffix) => path.join(dir, "src", name + suffix)).find(isFile);
       if (!entry || (release && !(yield* files.lstat(entry))?.isFile())) continue;

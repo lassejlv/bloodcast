@@ -1,6 +1,10 @@
 import * as Schema from "effect/Schema";
 import { anything, loose } from "./schemas.ts";
 
+/** Whether commands of a mode can run here. The Linux launcher has no menu bar. */
+export const runsHere = (mode: unknown): mode is "view" | "no-view" | "menu-bar" =>
+  mode === "view" || mode === "no-view" || (mode === "menu-bar" && process.platform !== "linux");
+
 // Manifests come from extension authors, so a field with the wrong type is ignored instead of hiding the extension.
 
 const Choice = Schema.Struct({ title: anything, value: anything });

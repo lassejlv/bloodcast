@@ -2,14 +2,19 @@
 
 use crate::app::commands::open_path;
 use crate::app::filters::filter_label;
+use crate::app::jobs::now_ns;
 use crate::app::native;
 use crate::app::navigation::{navigate, refresh};
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, toast};
-use crate::extensions::manage::forget_extension;
+use crate::extensions::background::background_request;
+use crate::extensions::manage::{extension_folder, forget_extension};
 use crate::extensions::protocol::{Item, Reply, encode};
 use crate::search::catalog::{Kind, Row};
 use crate::search::ranking::rank;
+
+/// How long the answer about updates counts.
+const UPDATES_INTERVAL: u64 = 3600 * 1_000_000_000;
 
 /// The store category of a bundled extension.
 pub(crate) fn category(id: &str) -> String {
@@ -110,11 +115,59 @@ pub(crate) fn load_artwork(s: &mut State) {
     s.outbox.push(request);
 }
 
-/// Refreshes the store and keeps the same product selected.
-pub(crate) fn refresh_store(s: &mut State) {
-    if s.page != Page::Store && s.page != Page::Product {
+/// Asks Raycast which installed extensions have another release. Only the person installs one.
+pub(crate) fn check_updates(s: &mut State) {
+    let now = now_ns();
+    if !s.bridge || now < s.updates_due {
         return;
     }
+    s.updates_due = now + UPDATES_INTERVAL;
+    s.outbox.push(r#"{"op":"updates"}"#.to_owned());
+}
+
+pub(crate) fn updates_response(s: &mut State, response: Reply) {
+    if !response.error.is_empty() {
+        s.updates_due = 0;
+    }
+    s.updates = response.items;
+    if s.page == Page::Extensions {
+        refresh_in_place(s);
+    }
+    refresh_store(s);
+}
+
+fn update_of<'a>(s: &'a State, folder: &str) -> Option<&'a Item> {
+    s.updates.iter().find(|item| item.id == folder)
+}
+
+pub(crate) fn update_label(s: &State, folder: &str) -> Option<&'static str> {
+    update_of(s, folder).map(|item| {
+        if item.changed {
+            "Reinstall Extension"
+        } else {
+            "Update Extension"
+        }
+    })
+}
+
+pub(crate) fn update_note(s: &State, folder: &str) -> Option<&'static str> {
+    update_of(s, folder).map(|item| {
+        if item.changed {
+            "Reinstall Needed"
+        } else {
+            "Update Available"
+        }
+    })
+}
+
+pub(crate) fn refresh_store(s: &mut State) {
+    if s.page == Page::Store || s.page == Page::Product {
+        refresh_in_place(s);
+    }
+}
+
+/// Refreshes the rows and keeps the same one selected.
+pub(crate) fn refresh_in_place(s: &mut State) {
     let previous = s.selected;
     let id = s
         .rows
@@ -172,7 +225,20 @@ fn release_response(s: &mut State, result: &Reply) {
         toast(s, Tone::Failure, &result.error);
         return;
     }
-    if !result.installed {
+    s.updates.retain(|item| item.id != result.id);
+    if result.installed {
+        // An update ended these. They start again with the new code.
+        let running: Vec<String> = s
+            .settings
+            .background
+            .iter()
+            .filter(|id| extension_folder(id) == result.id)
+            .cloned()
+            .collect();
+        for id in running {
+            background_request(s, "refresh", &id, "");
+        }
+    } else {
         if s.page == Page::Product && s.store_filter == 1 {
             s.page = Page::Store;
             s.query = s.store_query.clone();
@@ -185,6 +251,9 @@ fn release_response(s: &mut State, result: &Reply) {
         item.managed = result.installed;
     }
     toast(s, Tone::Success, &result.message);
+    if s.page == Page::Extensions {
+        refresh_in_place(s);
+    }
     store_request(s, "store");
 }
 
@@ -274,9 +343,11 @@ fn matches_filter(s: &State, product: &Item, filter: &str) -> bool {
 
 fn product_actions(s: &State, product: &Item) -> Vec<String> {
     let installable = !product.installed && (!product.remote || product.available);
+    let update = update_label(s, &product.id).filter(|_| product.installed);
     [
         (s.page == Page::Store, "Show Details"),
         (installable, "Install Extension"),
+        (update.is_some(), update.unwrap_or_default()),
         (!product.store_url.is_empty(), "View on Raycast"),
         (!product.source.is_empty(), "View Source"),
         (product.installed, "Manage Extension"),
@@ -305,7 +376,9 @@ fn product_row(s: &State, product: &Item, filter: &str) -> Row {
         group: store_group(s, filter),
         actions: product_actions(s, product),
         info: if product.installed {
-            "Installed".to_owned()
+            update_note(s, &product.id)
+                .unwrap_or("Installed")
+                .to_owned()
         } else if product.downloads.is_empty() {
             product.author.clone()
         } else {
@@ -398,6 +471,7 @@ pub(crate) fn store_action(s: &mut State, row: &Row, label: &str) {
                 .unwrap_or_default();
             install(s, row, &owner);
         }
+        "Update Extension" | "Reinstall Extension" => update_extension(s, &row.id, &row.title),
         "Uninstall Extension…" => uninstall(s, row),
         _ => {}
     }
@@ -427,6 +501,38 @@ fn install(s: &mut State, row: &Row, owner: &str) {
     } else {
         store_request(s, "install");
     }
+}
+
+pub(crate) fn update_extension(s: &mut State, folder: &str, title: &str) {
+    let Some(item) = update_of(s, folder).filter(|_| !s.store_busy) else {
+        return;
+    };
+    let (verb, doing, reason) = if item.changed {
+        (
+            "Reinstall",
+            "Reinstalling",
+            "Its code has changed since it was installed, so it doesn’t run. This replaces it with the release from Raycast.",
+        )
+    } else {
+        (
+            "Update",
+            "Updating",
+            "This downloads the newest release from Raycast.",
+        )
+    };
+    let question = format!("{verb} {title}?");
+    let message = format!(
+        "{reason} Its commands can access your files, clipboard and network when you run them. Settings, sign-ins and storage are kept."
+    );
+    if native::confirm(question.as_bytes(), message.as_bytes(), verb.as_bytes(), 0) != 1 {
+        return;
+    }
+    toast(s, Tone::Working, &format!("{doing} {title}…"));
+    s.store_busy = true;
+    s.outbox.push(format!(
+        r#"{{"op":"remote-update","id":{}}}"#,
+        encode(folder)
+    ));
 }
 
 fn uninstall(s: &mut State, row: &Row) {
