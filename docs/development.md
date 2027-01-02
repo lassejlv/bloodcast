@@ -23,6 +23,8 @@ This build is signed locally, not notarized, and doesn't update itself.
 
 Cuebar respects Reduce Motion and Reduce Transparency.
 
+`icons/Cuebar.icns` leaves out the 16 and 32 px versions on purpose. macOS puts a black frame around those two, and scales down a larger one when they're missing.
+
 To check local shortcuts against the system keyboard layouts without changing your input source, run this from the repository root on macOS.
 
 ```sh

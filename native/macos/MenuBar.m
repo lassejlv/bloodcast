@@ -240,8 +240,13 @@ void bc_menu_bar(uint32_t on) {
         NSStatusItem *item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
         // the old name, so the item stays where people dragged it
         item.autosaveName = @"bloodcast";
-        NSImage *drop = [NSImage imageWithSystemSymbolName:@"drop.fill" accessibilityDescription:@"Cuebar"];
-        item.button.image = [drop imageWithSymbolConfiguration:[NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightMedium]];
+        NSImage *key = [[NSImage alloc] initWithContentsOfFile:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"icons/cuebar-menu-bar.png"]];
+        key.size = NSMakeSize(20, 18);
+        // cargo run has no icons in its bundle
+        if (!key) key = [NSImage imageWithSystemSymbolName:@"keyboard" accessibilityDescription:nil];
+        key.template = YES;
+        key.accessibilityDescription = @"Cuebar";
+        item.button.image = key;
         item.button.toolTip = @"Cuebar";
         item.menu = [NSMenu new];
         item.menu.autoenablesItems = NO;
