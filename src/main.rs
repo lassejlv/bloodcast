@@ -52,6 +52,7 @@ mod features {
     pub(crate) mod emoji {
         pub(crate) mod picker;
         pub(crate) mod search;
+        pub(crate) mod settings;
     }
     pub(crate) mod intents;
     pub(crate) mod saved {

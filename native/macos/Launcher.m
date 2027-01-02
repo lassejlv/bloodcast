@@ -511,6 +511,8 @@ static OSStatus hot(EventHandlerCallRef call, EventRef event, void *context) {
     EventHotKeyID key = {0};
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof(key), NULL, &key) != noErr)
         return eventNotHandledErr;
+    // a shortcut being recorded in settings can't be one cuebar already listens for
+    if (settingsShortcutTaken()) return noErr;
     if (key.signature == 'BcKy') emit(34 | (key.id << 8));
     else if (key.signature == 'Cueb') { if (!heardShortcut()) emit(9); }
     else return eventNotHandledErr;
@@ -546,9 +548,9 @@ uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
         case NSRightArrowFunctionKey: code = kVK_RightArrow; break;
         case NSDownArrowFunctionKey: code = kVK_DownArrow; break;
         case NSUpArrowFunctionKey: code = kVK_UpArrow; break;
+        case ' ': code = kVK_Space; break;
         default:
             if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) {
-        case ' ': code = kVK_Space; break;
                 code = codes[key >= 'A' ? key - 'A' : key - '0' + 26];
                 break;
             }

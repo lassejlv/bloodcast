@@ -107,6 +107,8 @@ On Mac, `Tab` asks your default Ask AI provider. Apple Intelligence is the defau
 
 **Search Emoji & Symbols** pastes the one you pick into the app you were using. `Tab` changes the category, and `⌘K` can copy instead or set your skin tone.
 
+On a Mac, **Settings → Emoji** sets a shortcut that opens the picker from any app: click the shortcut field and press the keys, like `⌃⌘Space`. `Delete` removes it and `Esc` cancels. The same page sets your skin tone and clears frequently used emoji.
+
 You don't need the exact name. `so tired`, `lgtm`, `:)`, `:thumbsup:` and typos like `rokcet` all work, along with some Danish words. The emoji you use most move up. It all runs on your computer. On a Mac, words Cuebar doesn't know are matched with Apple's built-in word model.
 
 ## System commands

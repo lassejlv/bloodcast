@@ -19,6 +19,7 @@ use crate::features::ai::cli_models::{select_effort, select_model};
 use crate::features::answers::questions::read_moment;
 use crate::features::emoji::picker::emoji_step;
 use crate::features::emoji::search::relate_emoji;
+use crate::features::emoji::settings::emoji_settings_event;
 use crate::features::intents::{ask_now, unread};
 use crate::features::saved::notes::{notes_command, save_note};
 use crate::features::saved::shortcuts::{expand_snippet, shortcut_command, shortcut_event};
@@ -66,7 +67,7 @@ pub(crate) fn handle(s: &mut State, event: u32, text: &[u8]) {
         welcome_event(s, kind, index);
         return;
     }
-    if matches!(kind, 16..=21 | 39 | 41..=46 | 51 | 52 | 54 | 56) {
+    if matches!(kind, 16..=21 | 39 | 41..=46 | 51 | 52 | 54 | 56 | 58..=60) {
         settings_event(s, kind, index, text);
         return;
     }
@@ -414,6 +415,8 @@ pub(crate) fn settings_event(s: &mut State, kind: u32, index: u64, text: &[u8]) 
                 manage_event(s, &change);
             }
         }
+        58 => emoji_settings_event(s, kind, 0, payload(text, index).as_deref()),
+        59 | 60 => emoji_settings_event(s, kind, index, None),
         _ => {}
     }
 }
