@@ -164,13 +164,31 @@ jobs:
           echo "--search-worker: $found"
           grep -q quarterly-report.txt <<< "$found"
 
+      - name: Install the bridge packages
+        run: bun install --cwd bridge --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck the bridge
+        if: runner.os == 'Linux'
+        working-directory: bridge
+        run: bun run typecheck
+
       - name: Bridge tests
-        env:
+        working-directory: bridge
+        env: &bridge-tests
           # on Windows some of them replace the real clipboard
           BRIDGE_CLIPBOARD: 1
+          # the Linux runner has no keyring
+          BRIDGE_KEYRING: ${{ runner.os != 'Linux' && '1' || '' }}
+        run: bun test
+
+      # the Mac app ships this one, and it has no JIT
+      - name: Compiled bridge tests
+        working-directory: bridge
+        env: *bridge-tests
         run: |
-          bun install --cwd bridge --frozen-lockfile --ignore-scripts
-          cd bridge
+          bun compile --trim --aot-allow-code-from-disk bridge.ts --outfile "$RUNNER_TEMP/Bridge"
+          export BRIDGE="$RUNNER_TEMP/Bridge"
+          [[ "$RUNNER_OS" != Windows ]] || BRIDGE=$(cygpath -m "$BRIDGE.exe")
           bun test
 
       - name: Save downloaded packages

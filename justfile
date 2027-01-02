@@ -35,13 +35,18 @@ bench *args:
 bridge-install:
     bun install --cwd bridge --frozen-lockfile --ignore-scripts
 
+# typecheck the bridge
+[working-directory("bridge")]
+bridge-check: bridge-install
+    bun run typecheck
+
 # run the bridge tests
 [working-directory("bridge")]
 bridge-test: bridge-install
     bun test
 
 # everything the release workflow checks
-ci: check test lint bridge-test
+ci: check test lint bridge-check bridge-test
 
 # dev build of the binary
 build *args:
@@ -76,13 +81,13 @@ stop:
 [linux]
 stop:
     pkill -9 -x cuebar || [[ $? -eq 1 ]]
-    pkill -9 -f "bridge/bridge[.]cjs" || [[ $? -eq 1 ]]
+    pkill -9 -f "bridge/bridge[.]ts" || [[ $? -eq 1 ]]
 
 # force kill the app and its bridge
 [windows]
 stop:
     Get-Process | Where-Object { $_.ProcessName -eq 'cuebar' } | Stop-Process -Force
-    Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'bun.exe' -and $_.CommandLine -match 'bridge[\\/]bridge\.cjs' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'bun.exe' -and $_.CommandLine -match 'bridge[\\/]bridge\.ts' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
 # build the app and copy it to /Applications
 [macos]
