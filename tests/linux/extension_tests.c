@@ -9,6 +9,8 @@ void bc_close(void);
 void bc_show(uint32_t visible);
 uint32_t bc_poll(uint32_t wait_ms, uint8_t *text, size_t capacity);
 void bc_view(const uint8_t *data, size_t len);
+void bc_detail(const uint8_t *data, size_t len);
+void bc_select(uint32_t selected, const uint8_t *status, size_t slen, const uint8_t *action, size_t alen);
 void bc_begin(uint32_t light, uint32_t glass, uint32_t back, const uint8_t *query, size_t qlen, const uint8_t *placeholder, size_t plen,
               const uint8_t *filter, size_t flen);
 void bc_layout(uint32_t mode, const uint8_t *title, size_t tl, const uint8_t *preview, size_t pl, const uint8_t *meta, size_t ml);
@@ -523,6 +525,51 @@ static void form_choices(void) {
     g_assert_nonnull(strstr(day, expected));
 }
 
+static void side_panel(void) {
+    draw("{\"kind\":\"list\",\"split\":true,\"detail\":{\"page\":\"1\",\"markdown\":[[\"h2\",{},\"First detail\"]],\"metadata\":["
+         "{\"type\":\"label\",\"title\":\"Number\",\"text\":\"22\"}]},\"items\":["
+         "{\"title\":\"A title that is much too long for a narrow list\",\"subtitle\":\"more\",\"accessories\":[{\"text\":\"one that is left out because it is long\"},{\"text\":\"kept\"}]},"
+         "{\"title\":\"Two\",\"subtitle\":\"fits\"}]}", 2, NULL);
+    arrange();
+    g_assert_true(gtk_widget_get_mapped(list) && gtk_widget_get_mapped(pane) && gtk_widget_get_mapped(entry));
+    g_assert_cmpint(gtk_widget_get_allocated_width(results), ==, SPLIT_WIDTH);
+    g_assert_cmpint(gtk_widget_get_allocated_width(list), ==, SPLIT_WIDTH);
+    labelled(list, "kept");
+    labelled(list, "fits");
+    gpointer left_out[] = {"one that is left out because it is long", NULL}, squeezed[] = {"more", NULL};
+    find_label(list, left_out);
+    find_label(list, squeezed);
+    g_assert_true(!left_out[1] && !squeezed[1]);
+    // The metadata is under the text, with values on the right.
+    int y = 0, x = 0;
+    gtk_widget_translate_coordinates(labelled(pane, "Number"), labelled(pane, "First detail"), 0, 0, NULL, &y);
+    gtk_widget_translate_coordinates(labelled(pane, "22"), labelled(pane, "Number"), 0, 0, &x, NULL);
+    g_assert_true(y > 0 && x > 200);
+
+    // A click shows the details of a row, and a double click runs it.
+    while (bc_poll(1, typed, sizeof typed)) {}
+    g_assert_false(gtk_list_box_get_activate_on_single_click(GTK_LIST_BOX(list)));
+    gtk_list_box_select_row(GTK_LIST_BOX(list), gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), 1));
+    g_assert_cmphex(bc_poll(1, typed, sizeof typed), ==, 14 | 1 << 8);
+    bc_select(1, TEXT("Page"), TEXT("Open"));
+    bc_detail(TEXT("{\"page\":\"2\",\"markdown\":[[\"h2\",{},\"Second detail\"]]}"));
+    arrange();
+    GtkWidget *second = labelled(pane, "Second detail");
+    // Drawing the same page again keeps the newer detail.
+    bc_select(1, TEXT("Page"), TEXT("Open"));
+    g_assert_true(labelled(pane, "Second detail") == second);
+
+    // Selecting text beside the list doesn't get in the way of searching.
+    gtk_widget_grab_focus(second);
+    g_assert_cmphex(press(GDK_KEY_q, 0) & 0xff, ==, 1);
+    g_assert_cmpstr(gtk_entry_get_text(GTK_ENTRY(entry)), ==, "q");
+    bc_detail(TEXT("{}"));
+    draw("", 1, NULL);
+    arrange();
+    g_assert_false(gtk_widget_get_mapped(pane));
+    g_assert_cmpint(gtk_widget_get_allocated_width(results), ==, WIDTH);
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     // Without a desktop session there is no accessibility bus, and its warning would end the run.
@@ -543,6 +590,7 @@ int main(int argc, char **argv) {
     g_test_add_func("/extension/form-typing", form_typing);
     g_test_add_func("/extension/form-keys", form_keys);
     g_test_add_func("/extension/form-choices", form_choices);
+    g_test_add_func("/extension/side-panel", side_panel);
     int failed = g_test_run();
     bc_close();
     return failed;

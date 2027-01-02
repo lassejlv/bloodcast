@@ -4,19 +4,16 @@
 enum { SIDE_WIDTH = 240, INSET = 18 };
 
 GtkWidget *pane, *empty;
-static GtkWidget *main_scroll, *side_scroll, *side_rule;
+static GtkWidget *main_scroll, *side_scroll, *side_rule, *list_rule;
 static JsonNode *shown;
-static gboolean shown_light;
+static gboolean shown_light, shown_split;
 
 static GtkWidget *tag_lines(JsonArray *tags, int room, gboolean stacked) {
     GtkWidget *lines = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5), *line = NULL;
     int used = 0;
     for (unsigned int i = 0; i < array_size(tags); i++) {
         JsonObject *tag = object_at(tags, i);
-        g_autoptr(PangoLayout) text = gtk_widget_create_pango_layout(window, text_member(tag, "text"));
-        int width;
-        pango_layout_get_pixel_size(text, &width, NULL);
-        width = MIN(room, width + 14 + (object_member(tag, "image") ? 18 : 0));
+        int width = MIN(room, accessory_width(tag, TRUE));
         if (!line || (used && used + width > room)) {
             line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
             gtk_widget_set_halign(line, stacked ? GTK_ALIGN_START : GTK_ALIGN_END);
@@ -95,7 +92,9 @@ void build_detail(void) {
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(main_scroll), GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(side_scroll), GTK_POLICY_EXTERNAL, GTK_POLICY_AUTOMATIC);
     side_rule = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
+    list_rule = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
     gtk_widget_set_size_request(side_scroll, SIDE_WIDTH, -1);
+    pack(pane, list_rule, FALSE);
     pack(pane, main_scroll, TRUE);
     pack(pane, side_rule, FALSE);
     pack(pane, side_scroll, FALSE);
@@ -103,24 +102,30 @@ void build_detail(void) {
     gtk_widget_set_valign(empty, GTK_ALIGN_CENTER);
 }
 
-// Keeps its place when the same page changes, and starts at the top of another one.
-void show_detail(JsonObject *detail, int width) {
+// Keeps its place when the same page changes, and starts at the top of another one. A full page has its metadata in a
+// column of its own, and the panel beside a list has it under the text.
+void show_detail(JsonObject *detail, gboolean split) {
+    g_autoptr(JsonObject) nothing = detail ? NULL : json_object_new();
+    if (!detail) detail = nothing;
     JsonObject *before = shown ? json_node_get_object(shown) : NULL;
     JsonNode *text = member(detail, "markdown"), *old = member(before, "markdown");
     const char *page = text_member(detail, "page");
     g_autoptr(JsonNode) next = json_node_new(JSON_NODE_OBJECT);
     json_node_set_object(next, detail);
-    if (shown && shown_light == light_theme && json_node_equal(next, shown)) return;
+    if (shown && shown_light == light_theme && shown_split == split && json_node_equal(next, shown)) return;
     gboolean same = (*page && !strcmp(page, text_member(before, "page"))) || (text && old && json_node_equal(text, old));
     GtkAdjustment *place = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(main_scroll));
     double at = same ? gtk_adjustment_get_value(place) : 0;
     JsonArray *facts = array_member(detail, "metadata");
-    gboolean beside = array_size(facts) > 0;
-    int room = width - (beside ? SIDE_WIDTH + 1 : 0) - 2 * INSET;
-    fill(main_scroll, markdown(array_member(detail, "markdown"), room));
+    gboolean beside = !split && array_size(facts) > 0;
+    int room = WIDTH - (split ? SPLIT_WIDTH + 1 : beside ? SIDE_WIDTH + 1 : 0) - 2 * INSET;
+    GtkWidget *words = markdown(array_member(detail, "markdown"), room);
+    if (split && array_size(facts)) pack(words, metadata(facts, room, FALSE), FALSE);
+    fill(main_scroll, words);
     if (beside) fill(side_scroll, metadata(facts, SIDE_WIDTH - 2 * INSET, TRUE));
     gtk_widget_set_visible(side_scroll, beside);
     gtk_widget_set_visible(side_rule, beside);
+    gtk_widget_set_visible(list_rule, split);
     gtk_widget_show(main_scroll);
     // The new content has to be measured before the old place exists in it.
     gtk_adjustment_configure(place, at, 0, MAX(gtk_adjustment_get_upper(place), at + gtk_adjustment_get_page_size(place)),
@@ -128,6 +133,7 @@ void show_detail(JsonObject *detail, int width) {
     g_clear_pointer(&shown, json_node_unref);
     shown = g_steal_pointer(&next);
     shown_light = light_theme;
+    shown_split = split;
 }
 
 void clear_detail(void) { g_clear_pointer(&shown, json_node_unref); }
