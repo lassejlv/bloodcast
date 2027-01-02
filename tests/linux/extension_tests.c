@@ -266,6 +266,8 @@ static void shortcuts_in_menu(void) {
 
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
+    // Without a desktop session there is no accessibility bus, and its warning would end the run.
+    g_setenv("NO_AT_BRIDGE", "1", TRUE);
     if (!bc_open()) g_error("No display to draw on");
     bc_show(1);
     g_test_add_func("/extension/icons", icons);
