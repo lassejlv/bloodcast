@@ -9,6 +9,8 @@ typedef struct {
     JsonObject *about;
     JsonNode *value;
     int revision;
+    // How often the extension has asked for the keyboard here, as far as the field got it.
+    double asked;
     GtkWidget *control, *line, *note, *extra;
 } Field;
 
@@ -547,6 +549,7 @@ static void build_field(JsonObject *about, GPtrArray *before) {
         const Field *old = before->pdata[i];
         if (strcmp(old->name, name) || strcmp(old->kind, kind)) continue;
         field->revision = old->revision;
+        field->asked = old->asked;
         json_node_unref(field->value);
         field->value = json_node_copy(old->value);
     }
@@ -607,6 +610,17 @@ static void build(JsonArray *next, gboolean kept) {
     if (GTK_IS_ENTRY(field->control)) gtk_editable_select_region(GTK_EDITABLE(field->control), from, to);
 }
 
+// Moves the keyboard to the field that the extension asked for since the last time.
+static void follow(void) {
+    for (guint i = 0; i < fields->len; i++) {
+        Field *field = fields->pdata[i];
+        double count = number_member(field->about, "focused");
+        if (count <= field->asked) continue;
+        field->asked = count;
+        gtk_widget_grab_focus(field->control);
+    }
+}
+
 void build_form(void) {
     form = gtk_scrolled_window_new(NULL, NULL);
     gtk_widget_set_name(form, "form");
@@ -630,12 +644,14 @@ void show_form(JsonArray *next, const char *page) {
         shown_page = g_strdup(page);
         built_light = light_theme;
         build(next, kept);
+        follow();
         return;
     }
     for (unsigned int i = 0; i < array_size(next); i++) {
         Field *field = field_named(text_member(object_at(next, i), "id"));
         if (field) fill_field(field, object_at(next, i));
     }
+    follow();
 }
 
 // What was typed, passwords too, doesn't stay behind in hidden controls.

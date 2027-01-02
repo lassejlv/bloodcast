@@ -502,6 +502,23 @@ static void form_keys(void) {
     g_assert_true(!gtk_widget_get_mapped(form) && gtk_widget_get_mapped(entry));
 }
 
+static void form_focus(void) {
+    draw_form("f", "", "");
+    GtkWidget *name = control_of(GTK_TYPE_ENTRY, 0), *pin = control_of(GTK_TYPE_ENTRY, 1);
+    gtk_widget_grab_focus(pin);
+    draw_form("f", ",\"focused\":1", "");
+    g_assert_true(gtk_window_get_focus(GTK_WINDOW(window)) == name);
+    // Asked once, so the person can leave the field again, also when the form is built anew.
+    gtk_widget_grab_focus(pin);
+    draw_form("f", ",\"focused\":1", "");
+    g_assert_true(gtk_window_get_focus(GTK_WINDOW(window)) == pin);
+    draw_form("f", ",\"focused\":1", ",{\"kind\":\"text\",\"id\":\"more\",\"title\":\"More\"}");
+    g_assert_true(gtk_window_get_focus(GTK_WINDOW(window)) == control_of(GTK_TYPE_ENTRY, 1));
+    draw_form("f", ",\"focused\":2", ",{\"kind\":\"text\",\"id\":\"more\",\"title\":\"More\"}");
+    g_assert_true(gtk_window_get_focus(GTK_WINDOW(window)) == control_of(GTK_TYPE_ENTRY, 0));
+    g_free(told());
+}
+
 static void form_choices(void) {
     draw_form("d", "", "");
     g_free(told());
@@ -657,6 +674,7 @@ int main(int argc, char **argv) {
     g_test_add_func("/extension/form-controls", form_controls);
     g_test_add_func("/extension/form-typing", form_typing);
     g_test_add_func("/extension/form-keys", form_keys);
+    g_test_add_func("/extension/form-focus", form_focus);
     g_test_add_func("/extension/form-choices", form_choices);
     g_test_add_func("/extension/side-panel", side_panel);
     g_test_add_func("/extension/toast-buttons", toast_buttons);
