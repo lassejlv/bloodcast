@@ -49,7 +49,7 @@ bun install --cwd bridge --frozen-lockfile --ignore-scripts
 cargo run
 ```
 
-Built-in extension icons come from the system's symbolic icons, so keep `adwaita-icon-theme` installed next to a theme that lacks some of them. WebP pictures need `webp-pixbuf-loader`.
+Built-in extension icons come from the system's symbolic icons, so keep `adwaita-icon-theme` and `librsvg2-common` installed, also next to another theme. WebP pictures need `webp-pixbuf-loader`.
 
 The native code has its own tests, which need a display:
 
