@@ -83,9 +83,12 @@ const WINDOWS_LIBRARIES: [&str; 22] = [
     "windowsapp",
 ];
 
-const LINUX_SOURCES: [&str; 8] = [
+const LINUX_SOURCES: [&str; 11] = [
     "native/linux/gtk.c",
     "native/linux/page.c",
+    "native/linux/extension.c",
+    "native/linux/pictures.c",
+    "native/linux/json.c",
     "native/linux/toast.c",
     "native/linux/settings.c",
     "native/linux/dialogs.c",
@@ -144,12 +147,14 @@ fn link_clang_runtime(build: &cc::Build) {
 
 fn linux() {
     // Cargo passes libraries on in this order, and the native code has to come before what it uses.
-    let packages = ["gtk+-3.0", "x11"].map(|name| {
+    let packages = ["gtk+-3.0", "json-glib-1.0", "libsoup-3.0", "x11"].map(|name| {
         pkg_config::Config::new()
             .cargo_metadata(false)
             .probe(name)
             .unwrap_or_else(|error| {
-                panic!("install the GTK 3 and X11 development packages: {error}")
+                panic!(
+                    "install the GTK 3, JSON-GLib, libsoup 3 and X11 development packages: {error}"
+                )
             })
     });
     cc::Build::new()

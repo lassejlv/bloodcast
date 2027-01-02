@@ -1,0 +1,236 @@
+#include "launcher.h"
+#include <math.h>
+#include <string.h>
+
+// The page an extension shows, as the bridge describes it.
+static JsonParser *parser;
+static JsonObject *view;
+static GBytes *view_data;
+
+static JsonArray *items(void) { return array_member(view, "items"); }
+
+static gboolean view_is(const char *kind) { return !strcmp(text_member(view, "kind"), kind); }
+
+void bc_view(const uint8_t *data, size_t len) {
+    g_autoptr(GBytes) next = g_bytes_new(data, len);
+    if (view_data && g_bytes_equal(next, view_data)) return;
+    g_clear_pointer(&view_data, g_bytes_unref);
+    view_data = g_steal_pointer(&next);
+    view = NULL;
+    g_clear_object(&parser);
+    if (!len) return;
+    parser = json_parser_new_immutable();
+    if (!json_parser_load_from_data(parser, (const char *)data, (gssize)len, NULL)) return;
+    JsonNode *root = json_parser_get_root(parser);
+    if (root && JSON_NODE_HOLDS_OBJECT(root)) view = json_node_get_object(root);
+}
+
+// Actions of whatever the action menu and shortcuts apply to.
+static JsonArray *page_actions(void) {
+    JsonObject *item = object_at(items(), selected_item);
+    return array_member(item ? item : view, "actions");
+}
+
+static void color_label(GtkWidget *widget, const GdkRGBA *color) {
+    PangoAttrList *attributes = pango_attr_list_new();
+    pango_attr_list_insert(attributes, pango_attr_foreground_new((guint16)(color->red * 65535), (guint16)(color->green * 65535), (guint16)(color->blue * 65535)));
+    pango_attr_list_insert(attributes, pango_attr_foreground_alpha_new((guint16)(color->alpha * 65535)));
+    gtk_label_set_attributes(GTK_LABEL(widget), attributes);
+    pango_attr_list_unref(attributes);
+}
+
+static gboolean draw_chip(GtkWidget *chip, cairo_t *cr, gpointer data) {
+    fill_rounded(cr, 0, 0, gtk_widget_get_allocated_width(chip), gtk_widget_get_allocated_height(chip), 6, data);
+    return FALSE;
+}
+
+// A tag, or plain text, with an icon in front of it.
+static GtkWidget *accessory(JsonObject *entry) {
+    const char *text = text_member(entry, "text"), *tooltip = text_member(entry, "tooltip");
+    JsonObject *image = object_member(entry, "image");
+    gboolean tag = flag_member(entry, "tag");
+    GdkRGBA color = ink(0.62);
+    gboolean colored = view_color(member(entry, "color"), &color);
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+    gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+    if (image) pack(box, picture(image, tag ? 14 : 16, tag ? 14 : 16, PICTURE_ICON, color), FALSE);
+    if (*text) {
+        GtkWidget *name = label(text, "meta");
+        gtk_label_set_max_width_chars(GTK_LABEL(name), 30);
+        color_label(name, &color);
+        pack(box, name, FALSE);
+    }
+    if (tag) {
+        GdkRGBA *fill = g_new(GdkRGBA, 1);
+        *fill = colored ? color : ink(1);
+        fill->alpha *= colored ? 0.16 : 0.08;
+        gtk_widget_set_size_request(box, -1, 20);
+        gtk_style_context_add_class(gtk_widget_get_style_context(box), "chip");
+        g_signal_connect_data(box, "draw", G_CALLBACK(draw_chip), fill, (GClosureNotify)(void (*)(void))g_free, 0);
+    }
+    if (*tooltip) gtk_widget_set_tooltip_text(box, tooltip);
+    return box;
+}
+
+gboolean extension_row(GtkWidget *row, uint32_t index) {
+    JsonObject *item = view_is("list") ? object_at(items(), index) : NULL;
+    if (!item) return FALSE;
+    const char *subtitle = text_member(item, "subtitle"), *tooltip = text_member(item, "tooltip");
+    JsonObject *image = object_member(item, "image");
+    JsonArray *accessories = array_member(item, "accessories");
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_container_add(GTK_CONTAINER(row), box);
+    if (image) pack(box, picture(image, 24, 24, PICTURE_ICON, ink(1)), FALSE);
+    GtkWidget *title = label(text_member(item, "title"), "name");
+    if (*tooltip) gtk_widget_set_tooltip_text(title, tooltip);
+    pack(box, title, FALSE);
+    if (*subtitle) pack(box, label(subtitle, "muted"), FALSE);
+    GtkWidget *trailing = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    for (unsigned int i = 0; i < array_size(accessories); i++) pack(trailing, accessory(object_at(accessories, i)), FALSE);
+    gtk_box_pack_end(GTK_BOX(box), trailing, FALSE, FALSE, 0);
+    return TRUE;
+}
+
+gboolean extension_tile(GtkWidget *row, uint32_t index, unsigned int columns) {
+    JsonObject *item = view_is("grid") ? object_at(items(), index) : NULL;
+    if (!item) return FALSE;
+    JsonObject *style = object_member(view, "tile");
+    const char *inset = text_member(style, "inset"), *title = text_member(item, "title"), *subtitle = text_member(item, "subtitle");
+    const char *tooltip = text_member(item, "tooltip");
+    double aspect = number_member(style, "aspect");
+    double share = !strcmp(inset, "sm") ? 0.08 : !strcmp(inset, "md") ? 0.16 : !strcmp(inset, "lg") ? 0.24 : 0;
+    int width = (WIDTH - 2 * TILE_EDGE - TILE_GAP * ((int)columns - 1)) / (int)columns, height = (int)round(width / (aspect > 0 ? aspect : 1));
+    int edge = (int)round(MIN(width, height) * share) + 2;
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_set_valign(box, GTK_ALIGN_START);
+    gtk_container_add(GTK_CONTAINER(row), box);
+    GtkWidget *plate = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_style_context_add_class(gtk_widget_get_style_context(plate), "plate");
+    gtk_widget_set_size_request(plate, width, height);
+    PictureStyle fit = !strcmp(text_member(style, "fit"), "fill") ? PICTURE_COVER : PICTURE_TILE;
+    GtkWidget *image = picture(object_member(item, "image"), MAX(1, width - 2 * edge), MAX(1, height - 2 * edge), fit, ink(1));
+    gtk_box_set_center_widget(GTK_BOX(plate), image);
+    pack(box, plate, FALSE);
+    if (*title) {
+        GtkWidget *name = label(title, "tile");
+        gtk_widget_set_margin_top(name, 5);
+        pack(box, name, FALSE);
+    }
+    if (*subtitle) pack(box, label(subtitle, "note"), FALSE);
+    if (*tooltip) gtk_widget_set_tooltip_text(row, tooltip);
+    return TRUE;
+}
+
+static GdkModifierType modifiers(JsonArray *names) {
+    gboolean command = FALSE, control = FALSE;
+    GdkModifierType held = 0;
+    for (unsigned int i = 0; i < array_size(names); i++) {
+        const char *name = node_text(json_array_get_element(names, i));
+        command |= !strcmp(name, "cmd");
+        control |= !strcmp(name, "ctrl");
+        if (!strcmp(name, "opt") || !strcmp(name, "alt")) held |= GDK_MOD1_MASK;
+        if (!strcmp(name, "shift")) held |= GDK_SHIFT_MASK;
+        if (!strcmp(name, "windows")) held |= GDK_SUPER_MASK;
+    }
+    // Shortcuts written for a Mac use ⌘ where Linux has Ctrl. With both, Alt stands in for the second key.
+    if (command || control) held |= GDK_CONTROL_MASK;
+    if (command && control) held |= GDK_MOD1_MASK;
+    return held;
+}
+
+static guint key_named(const char *name) {
+    static const struct { const char *name; guint key; } names[] = {
+        {"return", GDK_KEY_Return}, {"enter", GDK_KEY_Return}, {"delete", GDK_KEY_BackSpace}, {"backspace", GDK_KEY_BackSpace},
+        {"deleteForward", GDK_KEY_Delete}, {"tab", GDK_KEY_Tab}, {"space", GDK_KEY_space}, {"escape", GDK_KEY_Escape},
+        {"arrowUp", GDK_KEY_Up}, {"arrowDown", GDK_KEY_Down}, {"arrowLeft", GDK_KEY_Left}, {"arrowRight", GDK_KEY_Right},
+        {"home", GDK_KEY_Home}, {"end", GDK_KEY_End}, {"pageUp", GDK_KEY_Page_Up}, {"pageDown", GDK_KEY_Page_Down},
+    };
+    for (size_t i = 0; i < G_N_ELEMENTS(names); i++) if (!strcmp(name, names[i].name)) return names[i].key;
+    gunichar letter = g_utf8_strlen(name, -1) == 1 ? g_utf8_get_char(name) : 0;
+    return letter ? gdk_unicode_to_keyval(g_unichar_tolower(letter)) : 0;
+}
+
+static guint plain_key(guint key) {
+    switch (key) {
+        case GDK_KEY_KP_Enter: case GDK_KEY_ISO_Enter: return GDK_KEY_Return;
+        case GDK_KEY_ISO_Left_Tab: return GDK_KEY_Tab;
+        case GDK_KEY_KP_Up: return GDK_KEY_Up;
+        case GDK_KEY_KP_Down: return GDK_KEY_Down;
+        case GDK_KEY_KP_Left: return GDK_KEY_Left;
+        case GDK_KEY_KP_Right: return GDK_KEY_Right;
+        default: return gdk_keyval_to_lower(key);
+    }
+}
+
+static gboolean presses(GdkEventKey *event, guint key, GdkModifierType wanted) {
+    GdkKeymap *map = gdk_keymap_get_for_display(gtk_widget_get_display(window));
+    GdkModifierType held = event->state, every = gtk_accelerator_get_default_mod_mask();
+    gdk_keymap_add_virtual_modifiers(map, &held);
+    held &= every;
+    guint base = event->keyval;
+    gdk_keymap_translate_keyboard_state(map, event->hardware_keycode, 0, event->group, &base, NULL, NULL, NULL);
+    if (held == wanted && plain_key(base) == key) return TRUE;
+    // Signs such as ? and + need Shift on many keyboards, which the shortcut doesn't mention.
+    if (held == (wanted | GDK_SHIFT_MASK) && event->keyval == key && gdk_keyval_to_upper(key) == gdk_keyval_to_lower(key)) return TRUE;
+    // Keyboards for other scripts also have a Latin layout, which says where the letter would be.
+    if (held != wanted || gdk_keyval_to_unicode(base) < 0x250) return FALSE;
+    g_autofree GdkKeymapKey *places = NULL;
+    int count = 0;
+    gdk_keymap_get_entries_for_keyval(map, key, &places, &count);
+    for (int i = 0; i < count; i++) if (places[i].keycode == event->hardware_keycode && !places[i].level) return TRUE;
+    return FALSE;
+}
+
+// Runs the action whose shortcut was pressed. The keys that edit the search text and open the menu stay as they are.
+gboolean extension_shortcut(GdkEventKey *event) {
+    if (!view || view_is("form")) return FALSE;
+    GdkModifierType held = event->state & gtk_accelerator_get_default_mod_mask();
+    guint letter = gdk_keyval_to_lower(event->keyval);
+    if (!(held & ~GDK_SHIFT_MASK)) return FALSE;
+    if (held == GDK_CONTROL_MASK && (letter == GDK_KEY_k || letter == GDK_KEY_w || letter == GDK_KEY_v || letter == GDK_KEY_a || letter == GDK_KEY_z)) return FALSE;
+    if (held == GDK_CONTROL_MASK && (letter == GDK_KEY_c || letter == GDK_KEY_x) &&
+        gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), NULL, NULL)) return FALSE;
+    JsonArray *actions = page_actions();
+    for (unsigned int i = 0; i < array_size(actions); i++) {
+        JsonObject *shortcut = object_member(object_at(actions, i), "shortcut");
+        guint key = shortcut ? key_named(text_member(shortcut, "key")) : 0;
+        if (!key || !presses(event, key, modifiers(array_member(shortcut, "modifiers")))) continue;
+        enqueue(13 | (i << 8));
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// A line and the title of a section, where a new one starts.
+static void menu_section(JsonArray *actions, uint32_t index) {
+    const char *section = text_member(object_at(actions, index), "section");
+    if (!strcmp(section, index ? text_member(object_at(actions, index - 1), "section") : "")) return;
+    if (index) gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    if (!*section) return;
+    GtkWidget *item = gtk_menu_item_new();
+    gtk_container_add(GTK_CONTAINER(item), label(section, "heading"));
+    gtk_widget_set_sensitive(item, FALSE);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+}
+
+// A menu row with the icon and shortcut the extension gave it.
+GtkWidget *menu_item(const char *title, uint32_t index, gboolean filter) {
+    JsonArray *actions = filter || view_is("form") ? NULL : page_actions();
+    JsonObject *action = object_at(actions, index);
+    JsonObject *image = object_member(filter ? object_at(array_member(view, "choices"), index) : action, "image");
+    menu_section(actions, index);
+    GtkWidget *item = gtk_menu_item_new(), *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_container_add(GTK_CONTAINER(item), box);
+    GdkRGBA color = ink(1);
+    if (flag_member(action, "destructive")) named_color("red", &color);
+    if (image) pack(box, picture(image, 16, 16, PICTURE_ICON, color), FALSE);
+    GtkWidget *name = gtk_accel_label_new(title);
+    gtk_label_set_xalign(GTK_LABEL(name), 0);
+    if (flag_member(action, "destructive")) color_label(name, &color);
+    JsonObject *shortcut = object_member(action, "shortcut");
+    guint key = shortcut ? key_named(text_member(shortcut, "key")) : 0;
+    if (action && !index) gtk_accel_label_set_accel(GTK_ACCEL_LABEL(name), GDK_KEY_Return, 0);
+    else if (key) gtk_accel_label_set_accel(GTK_ACCEL_LABEL(name), key, modifiers(array_member(shortcut, "modifiers")));
+    pack(box, name, TRUE);
+    return item;
+}

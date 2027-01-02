@@ -8,7 +8,7 @@ GtkWidget *content, *footer, *preview_box, *preview_title, *preview_meta, *thumb
 GtkWidget *grid, *grid_scroll, *skeleton;
 GtkWidget *settings, *editor, *welcome;
 GtkCssProvider *style;
-gboolean registered, updating, confirming, compact;
+gboolean registered, updating, confirming, compact, light_theme;
 guint blur_check;
 static GQueue events;
 
@@ -40,6 +40,9 @@ static const char css[] =
     "menu#action-menu menuitem, menu#action-menu menuitem label {"
     " background:transparent; color:@ink; text-shadow:none; }"
     "menu#action-menu menuitem:hover { background:alpha(@ink,0.10); }"
+    "menu#action-menu menuitem label.heading { color:alpha(@ink,0.62); font-size:12px;"
+    " margin:0; min-height:0; }"
+    "menu#action-menu separator { background:alpha(@ink,0.12); min-height:1px; margin:4px 0; }"
     "#history:checked { background:@theme_fg_color; border-color:@theme_fg_color; }"
     "#history:checked slider { background:@theme_bg_color; }"
     "button.bc-primary { background:@theme_fg_color; border-color:@theme_fg_color;"
@@ -72,10 +75,14 @@ static const char css[] =
     "#launcher .preview { border-left:1px solid alpha(@ink,0.10); }"
     "#launcher #preview-title { margin:16px 18px 0; font-weight:500; font-size:15px; }"
     "#launcher #preview-meta { margin:0 18px 12px; padding-top:9px; border-top:1px solid alpha(@ink,0.10); }"
-    "#launcher flowbox { padding:6px; background:transparent; }"
-    "#launcher flowboxchild { min-height:90px; padding:4px; border-radius:8px; color:@ink; }"
-    "#launcher flowboxchild:hover { background:alpha(@ink,0.05); }"
-    "#launcher flowboxchild:selected { background:alpha(@ink,0.10); }"
+    "#launcher flowbox { padding:0; background:transparent; }"
+    "#launcher flowboxchild, #launcher flowboxchild:selected { padding:0; background:transparent; color:@ink; }"
+    "#launcher .chip { padding:0 7px; }"
+    "#launcher .plate { background:alpha(@ink,0.06); border:2px solid transparent; border-radius:10px; }"
+    "#launcher flowboxchild:hover .plate { background:alpha(@ink,0.10); }"
+    "#launcher flowboxchild:selected .plate { border-color:@ink; }"
+    "#launcher .tile { font-size:12px; font-weight:500; }"
+    "#launcher .note { color:alpha(@ink,0.62); font-size:11px; }"
     "#launcher button { min-height:24px; min-width:0; padding:0 7px; border-radius:6px;"
     " font-size:12px; font-weight:500; }"
     "#launcher #back { padding:0; min-width:24px; }"
@@ -92,12 +99,16 @@ static const char css[] =
     "#launcher .heading { margin:0 8px; min-height:28px; font-weight:500; }"
     "#launcher .icon { min-width:24px; min-height:24px; border-radius:6px; }";
 
-static GtkWidget *glyph(const char *file, int size, gboolean light) {
+char *asset(const char *folder, const char *file) {
     const char *assets = g_getenv("CUEBAR_ASSETS");
     g_autofree char *exe = assets ? NULL : g_file_read_link("/proc/self/exe", NULL);
     g_autofree char *dir = exe ? g_path_get_dirname(exe) : NULL;
-    if (!assets && !dir) return NULL;
-    g_autofree char *path = g_build_filename(assets ? assets : dir, "icons", file, NULL);
+    return assets || dir ? g_build_filename(assets ? assets : dir, folder, file, NULL) : NULL;
+}
+
+static GtkWidget *glyph(const char *file, int size, gboolean light) {
+    g_autofree char *path = asset("icons", file);
+    if (!path) return NULL;
     int scale = gtk_widget_get_scale_factor(window);
     g_autoptr(GdkPixbuf) pixels = gdk_pixbuf_new_from_file_at_scale(path, size * scale, size * scale, TRUE, NULL);
     if (!pixels) return NULL;
@@ -117,7 +128,7 @@ static GtkWidget *glyph(const char *file, int size, gboolean light) {
 void theme(gboolean light) {
     static int previous = -1;
     if (light == previous && style) return;
-    previous = light;
+    previous = light_theme = light;
     if (!style) {
         style = gtk_css_provider_new();
         gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(style),
@@ -153,6 +164,7 @@ static gboolean key_press(GtkWidget *widget, GdkEventKey *event, gpointer data) 
     (void)widget;
     (void)data;
     gboolean ctrl = (event->state & GDK_CONTROL_MASK) != 0;
+    if (extension_shortcut(event)) return TRUE;
     if (ctrl) {
         uint32_t command = 0;
         switch (gdk_keyval_to_lower(event->keyval)) {
@@ -327,6 +339,13 @@ uint32_t bc_open(void) {
     pack(content, results, TRUE);
     grid = gtk_flow_box_new();
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(grid), TRUE);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(grid), TILE_GAP);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(grid), 12);
+    gtk_widget_set_valign(grid, GTK_ALIGN_START);
+    gtk_widget_set_margin_start(grid, TILE_EDGE);
+    gtk_widget_set_margin_end(grid, TILE_EDGE);
+    gtk_widget_set_margin_top(grid, 4);
+    gtk_widget_set_margin_bottom(grid, 12);
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(grid), GTK_SELECTION_SINGLE);
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(grid), TRUE);
     g_signal_connect(grid, "child-activated", G_CALLBACK(tile_activated), NULL);
@@ -442,11 +461,6 @@ void bc_sign_in(const uint8_t *url, size_t len, const uint8_t *scheme, size_t sc
     (void)len;
     (void)scheme;
     (void)scheme_len;
-}
-
-void bc_view(const uint8_t *data, size_t len) {
-    (void)data;
-    (void)len;
 }
 
 void bc_detail(const uint8_t *data, size_t len) {

@@ -200,7 +200,7 @@ export function createMarkup(assets: string, theme: Theme) {
   }
 
   function shortcut(value: Value) {
-    const own = value?.[process.platform === "win32" ? "Windows" : "macOS"] ?? value;
+    const own = value?.[process.platform === "darwin" ? "macOS" : "Windows"] ?? value;
     if (!own?.key) return undefined;
     return { key: String(own.key), modifiers: own.modifiers ?? [] };
   }

@@ -252,7 +252,7 @@ pub(crate) fn receive(s: &mut State, line: &str) {
         "detail" => {
             s.changed = was_changed;
             if response.selected == s.selected {
-                s.view.detail = response.view;
+                s.view.detail = mend_surrogates(&response.view).into_owned();
                 s.view.detail_ready = true;
             }
         }
@@ -348,7 +348,7 @@ fn page_response(s: &mut State, response: &Reply) {
         }
         s.view = ExtensionView {
             title: response.title.clone(),
-            data: response.view.clone(),
+            data: mend_surrogates(&response.view).into_owned(),
             form: response.form,
             choices: response.choices.clone(),
             choice: response.choice,
@@ -381,7 +381,8 @@ fn page_response(s: &mut State, response: &Reply) {
 
 #[cfg(test)]
 mod tests {
-    use super::decode;
+    use super::{decode, receive};
+    use crate::app::state::{Page, State};
 
     #[test]
     fn halved_emoji_become_replacement_characters() {
@@ -400,5 +401,21 @@ mod tests {
             Some("\\ud83d \u{fffd}A")
         );
         assert_eq!(text(r#"{"text":"\ud83d","seq":null}"#), None);
+    }
+
+    #[test]
+    fn halved_emoji_leave_the_page_readable() {
+        let mut s = State {
+            page: Page::Plugin,
+            ..State::default()
+        };
+        let half = r#"{\"title\":\"a\\ud83d\"}"#;
+        receive(&mut s, &format!(r#"{{"view":"{half}"}}"#));
+        assert_eq!(s.view.data, r#"{"title":"a\ufffd"}"#);
+        receive(
+            &mut s,
+            &format!(r#"{{"topic":"detail","selected":0,"view":"{half}"}}"#),
+        );
+        assert_eq!(s.view.detail, r#"{"title":"a\ufffd"}"#);
     }
 }
