@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { type Boundary, Thrown } from "./boundary.ts";
 import { Files } from "./files.ts";
 import { Processes } from "./processes.ts";
-import { Launcher } from "./protocol.ts";
+import { type FrontApp, Launcher } from "./protocol.ts";
 import { loose } from "./schemas.ts";
 
 const mac = process.platform === "darwin";
@@ -47,13 +47,13 @@ const clipboard = Effect.fn("Native.clipboard")(function* (input?: string) {
 });
 
 // The launcher puts files on the clipboard, the way it does for its own history.
-const sendFile = Effect.fn("Native.sendFile")(function* (topic: "copy-file" | "paste-file", file: string) {
+const sendFile = Effect.fn("Native.sendFile")(function* (topic: "copy-file" | "paste-file", file: string, concealed?: true) {
   const files = yield* Files;
   const launcher = yield* Launcher;
   const found = yield* Effect.try({ try: () => path.resolve(/^file:/.test(file) ? fileURLToPath(file) : file), catch: (cause) => new Thrown({ cause }) });
   const exists = !found.includes("\n") && (yield* files.stat(found).pipe(Effect.orElseSucceed(() => undefined)));
   if (!exists) return yield* fail("File not found.");
-  yield* launcher.send({ topic, text: found });
+  yield* launcher.send({ topic, text: found, ...(concealed && { concealed }) });
 });
 
 /** The primary selection on Linux. The app reads the selected text on the other systems. */
@@ -70,11 +70,13 @@ const part = (content: Content, name: "text" | "file") => typeof content === "ob
 const textOf = (content: Content) => typeof content === "string" || typeof content === "number" ? String(content) : part(content, "text");
 
 const copy = Effect.fn("Native.copy")(function* (content: Content, options?: { concealed?: unknown; transient?: unknown }) {
-  if (options?.concealed || options?.transient) return yield* fail("Concealed clipboard not supported.");
+  const concealed = options?.concealed || options?.transient ? true : undefined;
   const file = part(content, "file");
-  if (file) return yield* sendFile("copy-file", String(file));
+  if (file) return yield* sendFile("copy-file", String(file), concealed);
   const text = textOf(content);
   if (typeof text !== "string") return yield* fail("Only text and files can be copied.");
+  // The clipboard tools can't mark what they copy, and the launcher can.
+  if (concealed && text) return yield* (yield* Launcher).send({ topic: "copy", text });
   yield* clipboard(text);
 });
 
@@ -96,12 +98,18 @@ function run() {
   const input = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
   const fm = $.NSFileManager.defaultManager;
   const urls = [];
-  const { url: value, roots } = JSON.parse($.NSString.alloc.initWithDataEncoding(input, $.NSUTF8StringEncoding).js);
+  const { url: value, roots, main } = JSON.parse($.NSString.alloc.initWithDataEncoding(input, $.NSUTF8StringEncoding).js);
   if (value) {
     const target = $.NSURL.URLWithString(value);
     if (target.isNil()) return "[]";
-    const handlers = $.NSWorkspace.sharedWorkspace.URLsForApplicationsToOpenURL(target);
-    for (let i = 0; i < handlers.count; i++) urls.push(handlers.objectAtIndex(i));
+    const workspace = $.NSWorkspace.sharedWorkspace;
+    if (main) {
+      const first = workspace.URLForApplicationToOpenURL(target);
+      if (!first.isNil()) urls.push(first);
+    } else {
+      const handlers = workspace.URLsForApplicationsToOpenURL(target);
+      for (let i = 0; i < handlers.count; i++) urls.push(handlers.objectAtIndex(i));
+    }
   } else {
     urls.push($.NSURL.fileURLWithPath("/System/Library/CoreServices/Finder.app"));
     for (const dir of roots) {
@@ -137,9 +145,8 @@ const Applications = Schema.fromJsonString(Schema.Array(Schema.Struct({
   name: loose(Schema.String), path: loose(Schema.String), bundleId: loose(Schema.String), localizedName: loose(Schema.String),
 })));
 
-/** The installed Mac apps, or the ones that open a file or URL. */
-export const getApplications = Effect.fn("Native.getApplications")(function* (target?: unknown) {
-  if (!mac) return [];
+/** The installed Mac apps, or the ones that open a file or URL. With `main` only the one that opens it by default. */
+const macApplications = Effect.fn("Native.macApplications")(function* (target: unknown, main: boolean) {
   const value = target === undefined ? "" : String(target);
   const url = target === undefined ? "" : yield* Effect.try({
     try: () => /^[a-z][a-z0-9+.-]*:/i.test(value) ? new URL(value).href : pathToFileURL(value).href,
@@ -148,8 +155,82 @@ export const getApplications = Effect.fn("Native.getApplications")(function* (ta
   const roots = [path.join(os.homedir(), "Applications"), "/Applications",
     "/System/Applications", "/System/Library/CoreServices/Applications"];
   // URLs can contain secrets. Keep them out of the process list.
-  const found = yield* invoke("/usr/bin/osascript", ["-l", "JavaScript", "-e", applicationQuery], JSON.stringify({ url, roots }), true);
+  const found = yield* invoke("/usr/bin/osascript", ["-l", "JavaScript", "-e", applicationQuery], JSON.stringify({ url, roots, main }), true);
   return yield* Schema.decodeUnknownEffect(Applications)(found).pipe(Effect.mapError(() => fail("/usr/bin/osascript failed")));
+});
+
+export const getApplications = (target?: unknown) => mac ? macApplications(target, false) : Effect.succeed([]);
+
+// Asks Windows for the program and its name by the ending of a file or the scheme of an address.
+const associationQuery = `$ErrorActionPreference = 'Stop'
+  Add-Type -Namespace Cuebar -Name Shell -MemberDefinition '[DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] public static extern int AssocQueryString(int flags, int kind, string association, string extra, System.Text.StringBuilder result, ref uint size);'
+  $kind = [Console]::In.ReadToEnd()
+  foreach ($field in 2, 4) {
+    $size = [uint32]2048; $text = [Text.StringBuilder]::new(2048)
+    if ([Cuebar.Shell]::AssocQueryString(0x1000, $field, $kind, $null, $text, [ref]$size)) { exit }
+    [Console]::WriteLine($text)
+  }`;
+
+const linuxApplication = Effect.fn("Native.linuxApplication")(function* (value: string, address: boolean) {
+  const files = yield* Files;
+  const kind = address ? `x-scheme-handler/${value.slice(0, value.indexOf(":"))}` : (yield* invoke("xdg-mime", ["query", "filetype", value], undefined, true))?.trim();
+  const entry = kind && (yield* invoke("xdg-mime", ["query", "default", kind], undefined, true))?.trim();
+  if (!entry || /[\\/]/.test(entry)) return undefined;
+  const { XDG_DATA_HOME, XDG_DATA_DIRS } = process.env;
+  for (const dir of [XDG_DATA_HOME || path.join(os.homedir(), ".local/share"), ...(XDG_DATA_DIRS || "/usr/local/share:/usr/share").split(":")]) {
+    const file = path.join(dir, "applications", entry);
+    const text = yield* files.readText(file).pipe(Effect.orElseSucceed(() => ""));
+    const name = /^Name=(.+)$/m.exec(text)?.[1];
+    if (name) return { name, localizedName: name, path: file, bundleId: path.basename(entry, ".desktop") };
+  }
+  return undefined;
+});
+
+/** The app that opens a file, a folder or an address when nobody picks another one. */
+export const getDefaultApplication = Effect.fn("Native.getDefaultApplication")(function* (target: unknown) {
+  const value = String(target);
+  const address = /^[a-z][a-z0-9+.-]+:/i.test(value) && !/^file:/i.test(value);
+  const file = address ? value : path.resolve(/^file:/i.test(value) ? yield* Effect.try({ try: () => fileURLToPath(value), catch: (cause) => new Thrown({ cause }) }) : value);
+  const found = yield* Effect.gen(function* () {
+    if (mac) return (yield* macApplications(address ? value : file, true))[0];
+    if (!windows) return yield* linuxApplication(file, address);
+    const kind = address ? value.slice(0, value.indexOf(":")) : path.extname(file);
+    const [program, name] = kind ? (yield* powershell(associationQuery, kind, true))?.split(/\r?\n/) ?? [] : [];
+    return program && name ? { name, localizedName: name, path: program } : undefined;
+  }).pipe(Effect.catchTag("NativeError", () => Effect.succeed(undefined)));
+  return found ?? (yield* fail("No application opens this by default."));
+});
+
+const finderQuery = `JSON.stringify(Application("com.apple.finder").selection().map((item) => item.url()))`;
+// Every File Explorer window is listed with its handle. The desktop isn't, so nothing is selected there.
+const explorerQuery = `$ErrorActionPreference = 'Stop'
+  $handle = [Console]::In.ReadToEnd()
+  foreach ($window in (New-Object -ComObject Shell.Application).Windows()) {
+    if ([string]$window.HWND -ne $handle) { continue }
+    foreach ($item in $window.Document.SelectedItems()) { [Console]::WriteLine($item.Path) }
+    break
+  }`;
+const Selected = Schema.fromJsonString(Schema.Array(Schema.String));
+
+/** What's selected in the Finder or File Explorer, which has to be the app behind the launcher. */
+export const getSelectedFinderItems = Effect.fn("Native.getSelectedFinderItems")(function* (front: FrontApp | undefined) {
+  if (windows) {
+    if (!/\\explorer\.exe$/i.test(front?.path ?? "")) return yield* fail("File Explorer isn’t the frontmost application.");
+    const found = yield* powershell(explorerQuery, front?.handle, true);
+    return (found ?? "").split(/\r?\n/).filter(Boolean).map((file) => ({ path: file }));
+  }
+  if (!mac) return yield* fail("File managers on Linux don’t share what’s selected.");
+  if (front?.bundleId !== "com.apple.finder") return yield* fail("Finder isn’t the frontmost application.");
+  const processes = yield* Processes;
+  // macOS can ask the person for permission first, and waits for the answer.
+  const { code, output, errors } = yield* processes.run("/usr/bin/osascript", ["-l", "JavaScript", "-e", finderQuery], {
+    timeout: 60_000, output: true, errors: true,
+  }).pipe(Effect.mapError(() => fail("Unable to get selected Finder items.")));
+  if (code && errors.includes("-1743")) {
+    return yield* fail("Allow Cuebar to control Finder in System Settings → Privacy & Security → Automation.");
+  }
+  const urls = yield* Schema.decodeUnknownEffect(Selected)(output).pipe(Effect.mapError(() => fail("Unable to get selected Finder items.")));
+  return yield* Effect.try({ try: () => urls.map((url) => ({ path: fileURLToPath(url) })), catch: () => fail("Unable to get selected Finder items.") });
 });
 
 type Application = string | { readonly path?: string } | null | undefined;
@@ -206,6 +287,7 @@ export const createNative = ({ promise }: Boundary<Files | Processes | Launcher>
     paste: (content: Content) => promise(paste(content)),
   },
   getApplications: (target?: unknown) => promise(getApplications(target)),
+  getDefaultApplication: (target: unknown) => promise(getDefaultApplication(target)),
   open: (target: unknown, application?: Application) => promise(open(target, application)),
   selection: () => promise(selection()),
   showInFinder: (file: string) => promise(showInFinder(file)),

@@ -1,4 +1,5 @@
 #import "Launcher.h"
+#import "ConcealedCopy.h"
 
 uint32_t bc_copy(const uint8_t *text, size_t len) {
     @autoreleasepool {
@@ -204,6 +205,16 @@ uint32_t bc_rich(uint8_t *out, size_t cap) {
     }
 }
 
+// Nothing when one of them is missing.
+static NSArray<NSURL *> *fileURLs(const uint8_t *data, size_t len) {
+    NSMutableArray *files = [NSMutableArray new];
+    for (NSString *path in [str(data,len) componentsSeparatedByString:@"\n"]) {
+        if (!path.isAbsolutePath || ![NSFileManager.defaultManager fileExistsAtPath:path]) return nil;
+        [files addObject:[NSURL fileURLWithPath:path]];
+    }
+    return files;
+}
+
 uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
     @autoreleasepool {
         NSPasteboard *pb = NSPasteboard.generalPasteboard;
@@ -211,13 +222,28 @@ uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
             [pb clearContents];
             return [pb setData:[NSData dataWithBytes:data length:len] forType:NSPasteboardTypePNG];
         }
-        if (kind != 4) return 0;
-        NSMutableArray *files = [NSMutableArray new];
-        for (NSString *path in [str(data,len) componentsSeparatedByString:@"\n"]) {
-            if (!path.isAbsolutePath || ![NSFileManager.defaultManager fileExistsAtPath:path]) return 0;
-            [files addObject:[NSURL fileURLWithPath:path]];
-        }
+        NSArray *files = kind == 4 ? fileURLs(data, len) : nil;
+        if (!files) return 0;
         [pb clearContents];
         return [pb writeObjects:files];
+    }
+}
+
+uint32_t bc_copy_concealed(uint32_t kind, const uint8_t *data, size_t len) {
+    @autoreleasepool {
+        NSArray *writers = kind == 4 ? fileURLs(data, len) : kind ? nil : @[str(data, len)];
+        return writers && copyConcealed(NSPasteboard.generalPasteboard, writers);
+    }
+}
+
+uint32_t bc_frontmost(uint8_t *out, size_t cap) {
+    @autoreleasepool {
+        NSRunningApplication *target = app.shown ? app.previous : NSWorkspace.sharedWorkspace.frontmostApplication;
+        if (!target || target.terminated || target.processIdentifier == NSProcessInfo.processInfo.processIdentifier) return 0;
+        NSArray *fields = @[target.localizedName ?: @"", target.bundleURL.path ?: target.executableURL.path ?: @"", target.bundleIdentifier ?: @"", @""];
+        NSData *data = [[fields componentsJoinedByString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
+        if (data.length > cap) return 0;
+        [data getBytes:out length:data.length];
+        return (uint32_t)data.length;
     }
 }

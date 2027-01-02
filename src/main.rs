@@ -89,6 +89,9 @@ mod calculator_tests;
 #[path = "../tests/catalog_tests.rs"]
 mod catalog_tests;
 #[cfg(test)]
+#[path = "../tests/commands_tests.rs"]
+mod commands_tests;
+#[cfg(test)]
 #[path = "../tests/conversions_tests.rs"]
 mod conversions_tests;
 #[cfg(test)]

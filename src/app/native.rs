@@ -175,6 +175,8 @@ mod ffi {
         pub(super) fn bc_tidy();
         pub(super) fn bc_rich(data: *mut u8, data_len: usize) -> u32;
         pub(super) fn bc_copy_rich(kind: u32, data: *const u8, data_len: usize) -> u32;
+        pub(super) fn bc_copy_concealed(kind: u32, data: *const u8, data_len: usize) -> u32;
+        pub(super) fn bc_frontmost(data: *mut u8, data_len: usize) -> u32;
         pub(super) fn bc_thumbnail(data: *const u8, data_len: usize);
         pub(super) fn bc_helper(
             name: *const u8,
@@ -585,6 +587,18 @@ pub(crate) fn rich(data: &mut [u8]) -> u32 {
 
 pub(crate) fn copy_rich(kind: u32, data: &[u8]) -> u32 {
     native!(bc_copy_rich(kind, data.as_ptr(), data.len()))
+}
+
+/// Copies text (kind 0) or files (kind 4) with the marks that keep them out of clipboard histories,
+/// ours and those of other apps.
+pub(crate) fn copy_concealed(kind: u32, data: &[u8]) -> u32 {
+    native!(bc_copy_concealed(kind, data.as_ptr(), data.len()))
+}
+
+/// The app behind the launcher as its name, path, bundle identifier and window, one per line.
+/// Returns the length, which is 0 when there is none.
+pub(crate) fn frontmost(data: &mut [u8]) -> u32 {
+    native!(bc_frontmost(data.as_mut_ptr(), data.len()))
 }
 
 pub(crate) fn thumbnail(data: &[u8]) {

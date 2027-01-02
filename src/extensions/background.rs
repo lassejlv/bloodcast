@@ -186,6 +186,7 @@ pub(crate) fn bar_event(s: &mut State, text: &str) {
 pub(crate) fn background_reply(s: &mut State, response: &Reply) -> bool {
     match response.topic.as_str() {
         "rest" => s.tasks = false,
+        "busy" => s.tasks = true,
         "bar" => {
             turn_on(s, &response.id);
             if s.settings.background.contains(&response.id) {
@@ -218,6 +219,7 @@ pub(crate) fn background_reply(s: &mut State, response: &Reply) -> bool {
         }
         "ai" => s.questions.push(response.seq),
         "selection" => s.selections.push(response.id.clone()),
+        "frontmost" => s.fronts.push(response.id.clone()),
         "notice" => plugin_toast(s, response),
         "launch" => {
             if s.page != Page::Plugin {

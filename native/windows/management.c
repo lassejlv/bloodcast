@@ -138,6 +138,41 @@ uint32_t bc_targets(uint8_t *out, size_t cap) {
     return used;
 }
 
+uint32_t bc_frontmost(uint8_t *out, size_t cap) {
+    HWND target = ui.visible ? ui.previous : GetForegroundWindow();
+    DWORD pid = 0;
+    if (!target || !GetWindowThreadProcessId(target, &pid) || pid == GetCurrentProcessId()) return 0;
+    enum { PathSize = 32768 };
+    wchar_t *path = malloc(PathSize * sizeof *path);
+    if (!path) return 0;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    DWORD size = PathSize;
+    uint32_t used = 0;
+    if (process && QueryFullProcessImageNameW(process, 0, path, &size)) {
+        const wchar_t *file = wcsrchr(path, L'\\');
+        wchar_t name[MAX_PATH], handle[32];
+        lstrcpynW(name, file ? file + 1 : path, ARRAYSIZE(name));
+        wchar_t *suffix = wcsrchr(name, L'.');
+        if (suffix && !_wcsicmp(suffix, L".exe")) *suffix = 0;
+        swprintf(handle, ARRAYSIZE(handle), L"%lld", (long long)(intptr_t)target);
+        const wchar_t *fields[] = {name, path, L"", handle};
+        for (int f = 0; f < 4; ++f) {
+            int n = WideCharToMultiByte(CP_UTF8, 0, fields[f], -1, NULL, 0, NULL, NULL);
+            if (!n || (size_t)n > cap - used) {
+                used = 0;
+                break;
+            }
+            utf8(fields[f], -1, out + used, n);
+            used += n;
+            out[used - 1] = '\n';
+        }
+        if (used) --used;
+    }
+    if (process) CloseHandle(process);
+    free(path);
+    return used;
+}
+
 uint32_t bc_focus(uint32_t index) {
     if (index >= ui.targetCount) return 0;
     Target saved = ui.targets[index], now;

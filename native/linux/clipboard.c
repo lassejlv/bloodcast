@@ -175,11 +175,14 @@ uint32_t bc_rich(uint8_t *out, size_t cap) {
     return ((uint32_t)len << 8) | 3;
 }
 
+// KDE made this mark up, and clipboard managers on every desktop look for it.
+static const char concealed_mark[] = "secret";
+enum { OfferContent, OfferMark };
+
 static void offer_rich(GtkClipboard *clipboard, GtkSelectionData *selection, guint info, gpointer data) {
     (void)clipboard;
-    (void)info;
-    gsize len;
-    const uint8_t *bytes = g_bytes_get_data(data, &len);
+    gsize len = sizeof concealed_mark - 1;
+    const uint8_t *bytes = info == OfferMark ? (const uint8_t *)concealed_mark : g_bytes_get_data(data, &len);
     gtk_selection_data_set(selection, gtk_selection_data_get_target(selection), 8, bytes, len);
 }
 
@@ -188,39 +191,52 @@ static void release_rich(GtkClipboard *clipboard, gpointer data) {
     g_bytes_unref(data);
 }
 
-uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
-    if (!len || len > RICH_LIMIT) return 0;
-    GtkTargetEntry target = {0};
-    g_autoptr(GBytes) bytes = NULL;
-    if (kind == 3) {
-        g_autoptr(GdkPixbuf) pixels = preview_png(data, len);
-        if (!pixels) return 0;
-        target.target = "image/png";
-        bytes = g_bytes_new(data, len);
-    } else if (kind == 4) {
-        if (!g_utf8_validate((const char *)data, len, NULL) || memchr(data, '\r', len)) return 0;
-        g_autofree char *text = string(data, len);
-        g_auto(GStrv) paths = g_strsplit(text, "\n", -1);
-        g_autoptr(GString) uris = g_string_new(NULL);
-        for (size_t i = 0; paths[i]; i++) {
-            if (!g_path_is_absolute(paths[i])) return 0;
-            g_autofree char *uri = g_filename_to_uri(paths[i], NULL, NULL);
-            if (!uri || uris->len + strlen(uri) + 2 > RICH_LIMIT) return 0;
-            g_string_append(uris, uri);
-            g_string_append(uris, "\r\n");
-        }
-        target.target = "text/uri-list";
-        bytes = g_string_free_to_bytes(g_steal_pointer(&uris));
-    } else {
-        return 0;
+static GBytes *uri_list(const uint8_t *data, size_t len) {
+    if (!g_utf8_validate((const char *)data, len, NULL) || memchr(data, '\r', len)) return NULL;
+    g_autofree char *text = string(data, len);
+    g_auto(GStrv) paths = g_strsplit(text, "\n", -1);
+    g_autoptr(GString) uris = g_string_new(NULL);
+    for (size_t i = 0; paths[i]; i++) {
+        if (!g_path_is_absolute(paths[i])) return NULL;
+        g_autofree char *uri = g_filename_to_uri(paths[i], NULL, NULL);
+        if (!uri || uris->len + strlen(uri) + 2 > RICH_LIMIT) return NULL;
+        g_string_append(uris, uri);
+        g_string_append(uris, "\r\n");
     }
+    return g_string_free_to_bytes(g_steal_pointer(&uris));
+}
+
+static uint32_t offer(const GtkTargetEntry *targets, guint count, GBytes *content) {
+    g_autoptr(GBytes) bytes = content;
+    if (!bytes) return 0;
     GtkClipboard *clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
-    if (!gtk_clipboard_set_with_data(clipboard, &target, 1, offer_rich, release_rich, bytes)) return 0;
+    if (!gtk_clipboard_set_with_data(clipboard, targets, count, offer_rich, release_rich, bytes)) return 0;
     g_steal_pointer(&bytes);
     clipboard_dirty = TRUE;
     gtk_clipboard_set_can_store(clipboard, NULL, 0);
     gtk_clipboard_store(clipboard);
     return 1;
+}
+
+uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len) {
+    if (!len || len > RICH_LIMIT) return 0;
+    if (kind == 3) {
+        g_autoptr(GdkPixbuf) pixels = preview_png(data, len);
+        if (!pixels) return 0;
+    } else if (kind != 4) {
+        return 0;
+    }
+    GtkTargetEntry target = {kind == 3 ? "image/png" : "text/uri-list", 0, OfferContent};
+    return offer(&target, 1, kind == 3 ? g_bytes_new(data, len) : uri_list(data, len));
+}
+
+uint32_t bc_copy_concealed(uint32_t kind, const uint8_t *data, size_t len) {
+    if (!len || len > RICH_LIMIT || (kind && kind != 4)) return 0;
+    GtkTargetEntry text[] = {{"UTF8_STRING", 0, OfferContent}, {"text/plain;charset=utf-8", 0, OfferContent},
+                             {"text/plain", 0, OfferContent}, {"x-kde-passwordManagerHint", 0, OfferMark}};
+    GtkTargetEntry files[] = {{"text/uri-list", 0, OfferContent}, {"x-kde-passwordManagerHint", 0, OfferMark}};
+    return kind ? offer(files, G_N_ELEMENTS(files), uri_list(data, len))
+                : offer(text, G_N_ELEMENTS(text), g_bytes_new(data, len));
 }
 
 uint32_t bc_clipboard(uint8_t *text, size_t capacity) {

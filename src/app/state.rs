@@ -172,6 +172,9 @@ pub(crate) struct State {
     pub(crate) paste_pending: String,
     pub(crate) file_pending: String,
     pub(crate) file_paste: bool,
+    pub(crate) file_concealed: bool,
+    /// Text an extension copies that no clipboard history may keep, such as a password.
+    pub(crate) copy_pending: String,
     pub(crate) binding_cleanup: bool,
     pub(crate) installed: Vec<Row>,
     /// The extension open on the Extensions page, and whether Settings needs a new list.
@@ -187,6 +190,12 @@ pub(crate) struct State {
     /// Extensions waiting for an AI provider, and commands waiting for the selected text.
     pub(crate) questions: Vec<u64>,
     pub(crate) selections: Vec<String>,
+    /// Commands that want to know which app is behind the launcher.
+    pub(crate) fronts: Vec<String>,
+    /// When an extension that was asked to go back has had long enough to answer.
+    pub(crate) leave_due: u64,
+    /// Without a global shortcut closing the launcher ends the app, which waits for running commands.
+    pub(crate) leaving: bool,
     /// Whether an extension's request for selected text has already led to the Accessibility guide.
     pub(crate) access_offered: bool,
     pub(crate) auth: bool,
@@ -311,6 +320,8 @@ impl Default for State {
             paste_pending: String::new(),
             file_pending: String::new(),
             file_paste: false,
+            file_concealed: false,
+            copy_pending: String::new(),
             binding_cleanup: false,
             installed: Vec::new(),
             extension: String::new(),
@@ -323,6 +334,9 @@ impl Default for State {
             summoned: false,
             questions: Vec::new(),
             selections: Vec::new(),
+            fronts: Vec::new(),
+            leave_due: 0,
+            leaving: false,
             access_offered: false,
             auth: false,
             auth_url: String::new(),

@@ -66,7 +66,9 @@ interface Question {
 
 const stopped = { error: "Extension process stopped unexpectedly.", done: true };
 
-const reply = (response: object) => Effect.sync(() => { process.stdout.write(`${JSON.stringify(response)}\n`); });
+/** Tells the app something. Several replies go out together, so it never acts on the first without the next. */
+const reply = (...responses: ReadonlyArray<object>) =>
+  Effect.sync(() => { process.stdout.write(responses.map((response) => `${JSON.stringify(response)}\n`).join("")); });
 
 /** Answers with something else when a step fails in any way, except when it's stopped. */
 const orReply = (response: object) => <A, E, R>(step: Effect.Effect<A, E, R>) =>
@@ -91,6 +93,8 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
   const others = new Map<string, Session>();
   const questions = new Map<number, Question>();
   let asked = 0;
+  /** Commands that went on without their page so far. */
+  let gone = 0;
   let light = false;
   let closing = false;
 
@@ -199,11 +203,17 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
           case "setup": return { ...target, configure: true, resume: target };
           case "resume": return target.resume;
           case "toast": case "detail": case "confirm": case "auth": case "auth-open": case "auth-close":
-          case "copy-file": case "paste-file": case "selection":
+          case "copy": case "copy-file": case "paste-file": case "selection": case "frontmost": case "hide":
             yield* reply(sent);
             continue;
         }
         session.pending = false;
+        if (message.topic === undefined && message.working && !closing) {
+          const { working: _, ...last } = { working: true, ...sent };
+          page = undefined;
+          yield* goOn(session, command, worker, reply(last, { topic: "busy" }), message.style === "animated");
+          return undefined;
+        }
         yield* reply(sent);
         if (closing || (message.topic === undefined && message.done)) return undefined;
       }
@@ -212,6 +222,18 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
     page = undefined;
     if (next === "stopped") yield* reply(stopped);
     else if (next) yield* run(next).pipe(orReply({ error: "Unable to process request.", done: true }));
+  });
+
+  /** Lets a command that closed its own page finish its work, which ends with its process or after a while. */
+  const goOn = Effect.fn("Host.goOn")(function* (
+    session: Session, command: FoundCommand, worker: Worker, farewell: Effect.Effect<void>, spinning: boolean,
+  ) {
+    const id = `${command.item.id}#${++gone}`;
+    others.set(id, session);
+    yield* farewell;
+    yield* attend(id, command, worker, true, spinning).pipe(
+      Effect.timeoutOption("5 minutes"), Effect.ensuring(Effect.suspend(() => { others.delete(id); return rest; })),
+    );
   });
 
   /** Runs a command without a page: menu bar items, scheduled runs and commands launched by another. */
@@ -242,11 +264,21 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
       );
     });
 
-  /** Handles what a command without a page sends, until it's done. True when it can't run before its settings are filled in. */
   const listen = Effect.fn("Host.listen")(function* (session: Session, command: FoundCommand, options: RunOptions, byUser: boolean) {
-    const { id } = command.item;
     const worker = yield* startWorker(command, options, true);
     session.worker = worker;
+    return yield* attend(command.item.id, command, worker, byUser, false);
+  });
+
+  /**
+   * Handles what a command without a page sends, until it's done. True when it can't run before its settings are filled in.
+   * `spinning` says that it left a toast that shows it's busy.
+   */
+  const attend: (
+    id: string, command: FoundCommand, worker: Worker, byUser: boolean, spinning: boolean,
+  ) => Effect.Effect<boolean, unknown, HostServices> = Effect.fn("Host.attend")(function* (id, command, worker, byUser, spinning) {
+    let busy = spinning;
+    yield* Effect.addFinalizer(() => busy ? reply({ topic: "notice", message: "", style: "hidden" }) : Effect.void);
     for (;;) {
       const received = yield* worker.next;
       if (!received) return false;
@@ -264,15 +296,25 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
         case "confirm": case "paste": case "copy-file": case "paste-file": case "selection":
           if (byUser) yield* reply({ ...sent, id });
           continue;
+        case "copy": case "frontmost":
+          yield* reply({ ...sent, id });
+          continue;
+        // Signing in needs the page that's gone.
+        case "auth":
+          yield* worker.send({ op: "auth", url: "" });
+          continue;
         case "toast": case undefined: {
           const error = message.topic === undefined ? message.error : undefined;
           const text = error || message.message;
-          if (byUser && text) yield* reply({ topic: "notice", message: text, style: error ? "failure" : message.style });
+          if (byUser && (text || message.style === "hidden")) {
+            yield* reply({ topic: "notice", message: text, style: error ? "failure" : message.style });
+            busy = message.style === "animated";
+          }
           if (message.topic === undefined && message.done) return false;
         }
       }
     }
-  });
+  }, Effect.scoped);
 
   /** Tells the app when nothing runs in the background anymore. */
   const rest = Effect.suspend(() => others.size ? Effect.void : reply({ topic: "rest" }));
@@ -420,7 +462,7 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
   /** Passes a step on to the command it's for. */
   const step = Effect.fnUntraced(function* (request: Step) {
     switch (request.op) {
-      case "select": case "more": case "confirm": case "auth": case "selection": {
+      case "select": case "more": case "confirm": case "auth": case "selection": case "frontmost": {
         const session = "id" in request && request.id ? others.get(request.id) : page;
         return yield* session?.worker?.send(request) ?? Effect.void;
       }

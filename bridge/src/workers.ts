@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import { commandEnvironment } from "./environment.ts";
 import { type Job, Snapshot, type WorkerRequest, WorkerTopic } from "./protocol.ts";
 
 const Message = Schema.Union([WorkerTopic, Snapshot]);
@@ -36,8 +37,7 @@ export class Workers extends Context.Service<Workers, {
       () => Effect.sync(() => { process.off("exit", killAll); }),
     );
 
-    // Extensions can read their environment, and these keys belong to the app.
-    const { CUEBAR_OPENAI_KEY: _openai, CUEBAR_ANTHROPIC_KEY: _anthropic, ...env } = process.env;
+    const env = commandEnvironment(process.env);
 
     return Workers.of({
       start: Effect.fn("Workers.start")(function* (dir, job) {
