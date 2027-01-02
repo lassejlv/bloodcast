@@ -166,35 +166,40 @@ pub(crate) fn restore_keys(s: &mut State) {
     }
 }
 
-pub(crate) fn configure_key(s: &mut State) {
-    let mut entry = binding(&s.settings, &s.target.id);
-    let value = s.query.trim_ascii();
-    if s.page == Page::Alias {
-        let alias = lower(value);
-        if alias.len() > 32 || alias.contains(' ') {
-            toast(s, Tone::Failure, "Use one word, up to 32 bytes");
-            return;
-        }
-        let taken = |b: &Binding| b.id != entry.id && b.alias == alias;
-        if !alias.is_empty() && s.settings.bindings.iter().any(taken) {
-            toast(s, Tone::Failure, "That alias is already in use");
-            return;
-        }
-        entry.alias = alias;
-    } else if value.is_empty() {
+/// bind a global shortcut to a home row, or remove it when `text` is empty
+///
+/// @param s app state
+/// @param id row the shortcut opens
+/// @param text shortcut as typed or pressed, like Ctrl+Cmd+Space
+///
+/// @returns a heads-up when it works but macOS has the keys too, or why the shortcut couldn't be used
+pub(crate) fn set_hotkey(s: &mut State, id: &str, text: &str) -> Result<Option<String>, String> {
+    let mut notice = None;
+    let mut entry = binding(&s.settings, id);
+    if text.is_empty() {
         if entry.slot != 0 {
             native::bind(entry.slot, 0, 0);
         }
         entry.hotkey.clear();
         entry.slot = 0;
     } else {
-        let Some((mods, code, name)) = chord(value) else {
-            toast(s, Tone::Failure, "Try Ctrl+Alt+N or Option+N");
-            return;
+        let Some((mods, code, name)) = chord(text) else {
+            let hint = if cfg!(target_os = "macos") {
+                "Hold Ctrl, Option or Cmd with a key, like Ctrl+Cmd+Space"
+            } else {
+                "Hold Ctrl, Alt or Super with a letter, number or Space, like Ctrl+Alt+N"
+            };
+            return Err(hint.to_owned());
         };
         if name == entry.hotkey {
-            navigate(s, Page::Home);
-            return;
+            return Ok(None);
+        }
+        if s.settings
+            .bindings
+            .iter()
+            .any(|b| b.id != id && b.hotkey == name)
+        {
+            return Err(format!("{name} already opens something else in Cuebar"));
         }
         let slot = free_slot(&s.settings.bindings);
         let bound = if slot == 0 {
@@ -202,19 +207,15 @@ pub(crate) fn configure_key(s: &mut State) {
         } else {
             native::bind(slot, mods, code)
         };
+        // registered anyway, because some of these are hidden system defaults nobody can turn off,
+        // like ⌃⌘ Space for the emoji viewer, and cuebar usually hears them first
         if bound == RESERVED {
-            native::bind(slot, 0, 0);
-            let text = format!("macOS already uses {name}. Change it in Keyboard settings first.");
-            toast(s, Tone::Failure, &text);
-            return;
+            notice = Some(format!(
+                "macOS has its own {name} too. If Cuebar doesn’t open, pick another shortcut."
+            ));
         }
         if bound == 0 {
-            toast(
-                s,
-                Tone::Failure,
-                "Shortcut in use or unsupported on this desktop",
-            );
-            return;
+            return Err("Shortcut in use or unsupported on this desktop".to_owned());
         }
         if entry.slot != 0 {
             native::bind(entry.slot, 0, 0);
@@ -222,6 +223,38 @@ pub(crate) fn configure_key(s: &mut State) {
         entry.slot = slot;
         entry.hotkey = name;
     }
+    put_binding(&mut s.settings, &entry);
+    s.save = true;
+    Ok(notice)
+}
+
+pub(crate) fn configure_key(s: &mut State) {
+    let value = s.query.trim_ascii().to_owned();
+    if s.page == Page::Hotkey {
+        let id = s.target.id.clone();
+        match set_hotkey(s, &id, &value) {
+            Ok(notice) => {
+                navigate(s, Page::Home);
+                if let Some(text) = notice {
+                    toast(s, Tone::Info, &text);
+                }
+            }
+            Err(reason) => toast(s, Tone::Failure, &reason),
+        }
+        return;
+    }
+    let mut entry = binding(&s.settings, &s.target.id);
+    let alias = lower(&value);
+    if alias.len() > 32 || alias.contains(' ') {
+        toast(s, Tone::Failure, "Use one word, up to 32 bytes");
+        return;
+    }
+    let taken = |b: &Binding| b.id != entry.id && b.alias == alias;
+    if !alias.is_empty() && s.settings.bindings.iter().any(taken) {
+        toast(s, Tone::Failure, "That alias is already in use");
+        return;
+    }
+    entry.alias = alias;
     put_binding(&mut s.settings, &entry);
     s.save = true;
     navigate(s, Page::Home);
