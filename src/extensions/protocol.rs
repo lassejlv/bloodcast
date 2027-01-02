@@ -4,7 +4,6 @@ use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 
-use crate::app::native::draws_pages;
 use crate::app::navigation::{dismiss, navigate, refresh};
 use crate::app::state::{Page, State};
 use crate::app::toasts::{Tone, plugin_toast, toast};
@@ -155,9 +154,9 @@ pub(crate) fn request_list(s: &mut State) {
     s.outbox.push(r#"{"op":"list"}"#.to_owned());
 }
 
-/// Forms with native controls need no rows. Linux lists the fields instead.
+/// A form draws its own controls, so its only row stands for what submits it.
 pub(crate) fn extension_rows(response: &Reply) -> Vec<Row> {
-    if response.form && draws_pages() {
+    if response.form {
         let labels: Vec<String> = response
             .items
             .iter()
@@ -186,11 +185,7 @@ pub(crate) fn extension_rows(response: &Reply) -> Vec<Row> {
             kind: Kind::Result,
             icon: item.icon.clone(),
             actions: item.actions.clone(),
-            group: if response.form {
-                response.detail.replace('\n', " ")
-            } else {
-                response.groups.get(i).cloned().unwrap_or_default()
-            },
+            group: response.groups.get(i).cloned().unwrap_or_default(),
             ..Row::default()
         })
         .collect()
@@ -427,6 +422,21 @@ mod tests {
             Some("\\ud83d \u{fffd}A")
         );
         assert_eq!(text(r#"{"text":"\ud83d","seq":null}"#), None);
+    }
+
+    #[test]
+    fn a_form_is_one_row_with_what_submits_it() {
+        let mut s = State {
+            page: Page::Plugin,
+            ..State::default()
+        };
+        receive(
+            &mut s,
+            r#"{"form":true,"title":"New Issue","detail":"About","items":[{"id":"name","title":"Name","actions":["Edit"]},{"id":"form-action-0","title":"Create"},{"id":"form-action-1","title":"Clear"}]}"#,
+        );
+        assert_eq!(s.rows.len(), 1);
+        assert_eq!(s.rows[0].id, "form");
+        assert_eq!(s.rows[0].actions, ["Create", "Clear"]);
     }
 
     #[test]

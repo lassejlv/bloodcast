@@ -83,12 +83,13 @@ const WINDOWS_LIBRARIES: [&str; 22] = [
     "windowsapp",
 ];
 
-const LINUX_SOURCES: [&str; 13] = [
+const LINUX_SOURCES: [&str; 14] = [
     "native/linux/gtk.c",
     "native/linux/page.c",
     "native/linux/extension.c",
     "native/linux/pictures.c",
     "native/linux/detail.c",
+    "native/linux/form.c",
     "native/linux/markdown.c",
     "native/linux/json.c",
     "native/linux/toast.c",

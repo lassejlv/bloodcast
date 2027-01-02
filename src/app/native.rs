@@ -618,8 +618,8 @@ pub(crate) fn helper(name: &[u8], input: &[u8], output: &mut [u8]) -> u32 {
     ))
 }
 
-/// macOS and Windows draw extension pages, forms and the emoji grid themselves. Linux lists them as
-/// plain rows.
+/// macOS and Windows draw the emoji grid and menu bar items themselves, and have a key for Ask AI.
+/// Linux lists emoji as plain rows.
 pub(crate) fn draws_pages() -> bool {
     !cfg!(target_os = "linux")
 }

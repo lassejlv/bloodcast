@@ -3,7 +3,7 @@
 
 GtkWidget *window, *entry, *hint, *search, *page_title, *back_button, *filter_button, *filter_label;
 GtkWidget *store_mark;
-GtkWidget *list, *results, *detail, *reader, *status_label, *primary, *action_label, *actions, *menu;
+GtkWidget *list, *results, *detail, *reader, *status_label, *primary, *submit_key, *action_label, *actions, *menu;
 GtkWidget *content, *footer, *preview_box, *preview_title, *preview_meta, *thumbnail;
 GtkWidget *grid, *grid_scroll, *skeleton;
 GtkWidget *settings, *editor, *welcome;
@@ -58,10 +58,10 @@ static const char css[] =
     " min-width:16px; min-height:16px; }"
     "#toast-body .success { background:#2f9e55; }"
     "#toast-body .failure { background:#d9423c; }"
-    "#launcher entry, #launcher button, #launcher row, #launcher list, #launcher viewport,"
+    "#header entry, #header button, #footer button, #launcher row, #launcher list, #launcher viewport,"
     "#launcher scrolledwindow, #launcher textview, #launcher text {"
     " background:transparent; color:@ink; padding:0; margin:0; border:0; box-shadow:none; }"
-    "#launcher entry, #launcher .hint { font-size:17px; caret-color:@ink; }"
+    "#header entry, #launcher .hint { font-size:17px; caret-color:@ink; }"
     "#launcher .hint { color:alpha(@ink,0.48); padding-left:2px; }"
     "#launcher selection { background:alpha(@ink,0.2); color:@ink; }"
     "#launcher #header { padding:0 10px 0 16px; }"
@@ -83,12 +83,12 @@ static const char css[] =
     "#launcher flowboxchild:selected .plate { border-color:@ink; }"
     "#launcher .tile { font-size:12px; font-weight:500; }"
     "#launcher .note { color:alpha(@ink,0.62); font-size:11px; }"
-    "#launcher button { min-height:24px; min-width:0; padding:0 7px; border-radius:6px;"
+    "#header button, #footer button { min-height:24px; min-width:0; padding:0 7px; border-radius:6px;"
     " font-size:12px; font-weight:500; }"
     "#launcher #back { padding:0; min-width:24px; }"
     "#launcher button.filter { color:alpha(@ink,0.76); font-size:13px; font-weight:400; }"
-    "#launcher button:hover, #launcher row.activatable:hover { background:alpha(@ink,0.05); }"
-    "#launcher button:active { background:alpha(@ink,0.10); }"
+    "#header button:hover, #footer button:hover, #launcher row.activatable:hover { background:alpha(@ink,0.05); }"
+    "#header button:active, #footer button:active { background:alpha(@ink,0.10); }"
     "#launcher .key { padding:0 4px; min-width:10px; min-height:17px; border-radius:5px; font-size:11px;"
     " box-shadow:inset 0 0 0 1px alpha(@ink,0.18); color:alpha(@ink,0.72); font-weight:400; }"
     "#launcher list { padding:4px 8px; }"
@@ -109,6 +109,34 @@ static const char css[] =
     "#launcher .table { border:solid alpha(@ink,0.14); border-width:1px 0 0 1px; }"
     "#launcher .cell { border:solid alpha(@ink,0.14); border-width:0 1px 1px 0; padding:5px 7px; }"
     "#launcher separator { background:alpha(@ink,0.12); min-width:1px; min-height:1px; }"
+    "#form .field-name, #form .field-text { margin-top:5px; }"
+    "#form .field-name, #form .field-note { color:alpha(@ink,0.62); }"
+    "#form .field-note { font-size:11px; margin-left:2px; }"
+    "#form .field-note.wrong { color:@wrong; }"
+    // The colors are the launcher's own, because its light or dark look can differ from the desktop's.
+    "#form entry, #form button, #form .area, #launcher popover entry, #launcher popover button {"
+    " min-height:20px; padding:3px 9px; border:1px solid alpha(@ink,0.16); border-radius:6px;"
+    " background:alpha(@ink,0.05); color:@ink; box-shadow:none; outline:0; }"
+    "#form button:hover, #form button:checked, #launcher popover button:hover { background:alpha(@ink,0.10); }"
+    "#form entry:focus, #form button:focus, #form .area.focused, #launcher popover entry:focus, #launcher popover button:focus {"
+    " border-color:alpha(@ink,0.5); }"
+    "#form entry.wrong, #form button.wrong, #form .area.wrong { border-color:@wrong; }"
+    "#form .area { padding:0; }"
+    "#form .area textview { padding:5px 9px; }"
+    "#form .area-hint { padding:6px 10px; color:alpha(@ink,0.48); }"
+    "#form checkbutton { min-height:28px; outline:0; }"
+    "#form check { background:alpha(@ink,0.05); border:1px solid alpha(@ink,0.3); box-shadow:none; color:@surface; }"
+    "#form check:checked { background:@ink; border-color:@ink; }"
+    "#form checkbutton:focus check { border-color:@ink; box-shadow:0 0 0 2px alpha(@ink,0.25); }"
+    "#launcher popover { background:@surface; border:1px solid alpha(@ink,0.16); color:@ink; }"
+    "#launcher popover list { padding:0; }"
+    "#launcher popover row { min-height:28px; border-radius:6px; outline:0; }"
+    "#launcher popover row:focus { background:alpha(@ink,0.10); }"
+    "#launcher popover calendar { background:transparent; border:0; color:@ink; outline:0; }"
+    "#launcher popover calendar:selected { background:@ink; color:@surface; border-radius:5px; }"
+    "#launcher popover calendar:indeterminate { color:alpha(@ink,0.34); }"
+    "#launcher popover calendar.header, #launcher popover calendar.button { background:transparent; border:0; color:@ink; }"
+    "#launcher popover spinbutton { padding:0; border:0; background:transparent; box-shadow:none; }"
     "#launcher label link { color:@link; }"
     "#launcher .icon { min-width:24px; min-height:24px; border-radius:6px; }";
 
@@ -151,7 +179,7 @@ void theme(gboolean light) {
                                                 "@define-color selected alpha(@ink,0.07);"
                                               : "@define-color surface #1c1c1c; @define-color ink #fafafa;"
                                                 "@define-color selected alpha(@ink,0.12);",
-                                        "@define-color link ", LINK_COLOR, ";", css, NULL);
+                                        "@define-color link ", LINK_COLOR, "; @define-color wrong ", light ? "#c42b1c;" : "#ff6b61;", css, NULL);
     gtk_css_provider_load_from_data(style, rules, -1, NULL);
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", !light, NULL);
     GtkWidget *arrow = glyph("chevron-left.png", 18, light);
@@ -174,11 +202,23 @@ static void changed(GtkEntry *input, gpointer data) {
     if (!updating) enqueue(1);
 }
 
+// Keys go to the field that has the cursor, except the few that are for the whole page.
+static gboolean form_key(const GdkEventKey *event) {
+    guint key = gdk_keyval_to_lower(event->keyval);
+    gboolean enter = key == GDK_KEY_Return || key == GDK_KEY_KP_Enter;
+    uint32_t code = 0;
+    if (event->state & GDK_CONTROL_MASK) code = enter ? 4 : key == GDK_KEY_k ? 6 : key == GDK_KEY_comma ? 8 : key == GDK_KEY_w ? 31 : 0;
+    else if (key == GDK_KEY_Escape) code = gtk_widget_get_ancestor(gtk_window_get_focus(GTK_WINDOW(window)) ?: window, GTK_TYPE_POPOVER) ? 0 : 5;
+    if (code) enqueue(code);
+    return code != 0;
+}
+
 static gboolean key_press(GtkWidget *widget, GdkEventKey *event, gpointer data) {
     (void)widget;
     (void)data;
     gboolean ctrl = (event->state & GDK_CONTROL_MASK) != 0;
     if (extension_shortcut(event) || extension_scroll(event)) return TRUE;
+    if (form_visible()) return form_key(event);
     if (ctrl) {
         uint32_t command = 0;
         switch (gdk_keyval_to_lower(event->keyval)) {
@@ -398,6 +438,8 @@ uint32_t bc_open(void) {
     build_detail();
     pack(content, pane, TRUE);
     pack(content, empty, TRUE);
+    build_form();
+    pack(content, form, TRUE);
 
     footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_set_name(footer, "footer");
@@ -421,7 +463,9 @@ uint32_t bc_open(void) {
     gtk_widget_set_valign(commands, GTK_ALIGN_CENTER);
     gtk_box_pack_end(GTK_BOX(footer), commands, FALSE, FALSE, 0);
     action_label = label("", "name");
-    primary = button(action_label, "↵", 4);
+    primary = button(action_label, "Ctrl ↵", 4);
+    g_autoptr(GList) parts = gtk_container_get_children(GTK_CONTAINER(gtk_bin_get_child(GTK_BIN(primary))));
+    submit_key = parts->next->data;
     actions = button(label("Actions", "name"), "Ctrl K", 6);
     gtk_widget_set_name(actions, "actions");
     pack(commands, primary, FALSE);
@@ -434,7 +478,9 @@ uint32_t bc_open(void) {
     gtk_widget_hide(preview_box);
     gtk_widget_hide(pane);
     gtk_widget_hide(empty);
+    gtk_widget_hide(form);
     gtk_widget_hide(page_title);
+    gtk_widget_hide(submit_key);
     gtk_widget_hide(back_button);
     gtk_widget_hide(filter_button);
     gtk_widget_hide(primary);
@@ -524,7 +570,8 @@ void bc_show(uint32_t visible) {
                     area.y + MAX(0, area.height * 38 / 100 - HEIGHT / 2));
     gtk_window_present(GTK_WINDOW(window));
     place_toast();
-    gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
+    if (form_visible()) focus_form();
+    else gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
 }
 
 static gboolean timed_out(gpointer waiting) {
@@ -543,7 +590,7 @@ uint32_t bc_poll(uint32_t wait_ms, uint8_t *text, size_t capacity) {
     }
     g_autofree Event *event = g_queue_pop_head(&events);
     if (!event) return 0;
-    if (event->code != 1 && event->code != 22 && event->code != 42 && event->code != 43) return event->code;
+    if (event->code != 1 && event->code != 22 && event->code != 42 && event->code != 43 && event->code != 47) return event->code;
     if (event->code == 22 && strlen(event->text) > capacity) {
         g_queue_push_head(&events, g_steal_pointer(&event));
         return 0;

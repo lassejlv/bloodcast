@@ -187,13 +187,14 @@ static gboolean presses(GdkEventKey *event, guint key, GdkModifierType wanted) {
 
 static gboolean text_selected(void) {
     GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(window));
-    return GTK_IS_LABEL(focus) ? gtk_label_get_selection_bounds(GTK_LABEL(focus), NULL, NULL)
-                               : gtk_editable_get_selection_bounds(GTK_EDITABLE(entry), NULL, NULL);
+    if (GTK_IS_LABEL(focus)) return gtk_label_get_selection_bounds(GTK_LABEL(focus), NULL, NULL);
+    if (GTK_IS_TEXT_VIEW(focus)) return gtk_text_buffer_get_has_selection(gtk_text_view_get_buffer(GTK_TEXT_VIEW(focus)));
+    return GTK_IS_EDITABLE(focus) && gtk_editable_get_selection_bounds(GTK_EDITABLE(focus), NULL, NULL);
 }
 
 // Runs the action whose shortcut was pressed. The keys that edit the search text and open the menu stay as they are.
 gboolean extension_shortcut(GdkEventKey *event) {
-    if (!view || view_is("form")) return FALSE;
+    if (!view) return FALSE;
     GdkModifierType held = event->state & gtk_accelerator_get_default_mod_mask();
     guint letter = gdk_keyval_to_lower(event->keyval);
     if (!(held & ~GDK_SHIFT_MASK)) return FALSE;
@@ -224,7 +225,7 @@ static void menu_section(JsonArray *actions, uint32_t index) {
 
 // A menu row with the icon and shortcut the extension gave it.
 GtkWidget *menu_item(const char *title, uint32_t index, gboolean filter) {
-    JsonArray *actions = filter || view_is("form") ? NULL : page_actions();
+    JsonArray *actions = filter ? NULL : page_actions();
     JsonObject *action = object_at(actions, index);
     JsonObject *image = object_member(filter ? object_at(array_member(view, "choices"), index) : action, "image");
     menu_section(actions, index);
@@ -232,13 +233,15 @@ GtkWidget *menu_item(const char *title, uint32_t index, gboolean filter) {
     gtk_container_add(GTK_CONTAINER(item), box);
     GdkRGBA color = ink(1);
     if (flag_member(action, "destructive")) named_color("red", &color);
-    if (image) pack(box, picture(image, 16, 16, PICTURE_ICON, color), FALSE);
+    gboolean pictured = image != NULL;
+    for (unsigned int i = 0; i < array_size(actions); i++) pictured |= object_member(object_at(actions, i), "image") != NULL;
+    if (pictured) pack(box, picture(image, 16, 16, PICTURE_ICON, color), FALSE);
     GtkWidget *name = gtk_accel_label_new(title);
     gtk_label_set_xalign(GTK_LABEL(name), 0);
     if (flag_member(action, "destructive")) color_label(name, &color);
     JsonObject *shortcut = object_member(action, "shortcut");
     guint key = shortcut ? key_named(text_member(shortcut, "key")) : 0;
-    if (action && !index) gtk_accel_label_set_accel(GTK_ACCEL_LABEL(name), GDK_KEY_Return, 0);
+    if (action && !index) gtk_accel_label_set_accel(GTK_ACCEL_LABEL(name), GDK_KEY_Return, view_is("form") ? GDK_CONTROL_MASK : 0);
     else if (key) gtk_accel_label_set_accel(GTK_ACCEL_LABEL(name), key, modifiers(array_member(shortcut, "modifiers")));
     pack(box, name, TRUE);
     return item;
@@ -251,15 +254,19 @@ gboolean extension_page(gboolean waiting) {
     if (detail) show_detail(object_member(view, "detail"), WIDTH);
     else clear_detail();
     if (blank) show_empty(object_member(view, "empty"));
+    gboolean fields = !waiting && view_is("form");
+    if (fields) show_form(array_member(view, "fields"), text_member(view, "page"));
+    else hide_form();
     gtk_widget_set_visible(pane, detail);
     gtk_widget_set_visible(empty, blank);
-    // A page of text has nothing to search, so its title stands where the search field is.
-    gboolean titled = gtk_widget_get_visible(page_title);
-    gtk_label_set_text(GTK_LABEL(page_title), detail ? gtk_label_get_text(GTK_LABEL(status_label)) : "");
-    gtk_widget_set_visible(page_title, detail);
-    gtk_widget_set_visible(search, !detail);
-    if (titled && !detail) gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
-    return detail || blank;
+    // A page of text and a form have nothing to search, so their title stands where the search field is.
+    gboolean titled = gtk_widget_get_visible(page_title), title = detail || fields;
+    gtk_label_set_text(GTK_LABEL(page_title), title ? gtk_label_get_text(GTK_LABEL(status_label)) : "");
+    gtk_widget_set_visible(page_title, title);
+    gtk_widget_set_visible(search, !title);
+    gtk_widget_set_visible(submit_key, fields);
+    if (titled && !title) gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
+    return title || blank;
 }
 
 gboolean extension_scroll(const GdkEventKey *event) { return view_is("detail") && gtk_widget_get_visible(pane) && scroll_detail(event); }
