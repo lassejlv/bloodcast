@@ -1,14 +1,17 @@
-const service = "Bloodcast Extensions";
+const { renamed } = require("./renamed.cjs");
 
-function openEntry(account) {
+function openEntry(account, service = "Cuebar Extensions") {
   const { Entry } = require("@napi-rs/keyring");
   if (process.platform === "win32") return splitEntry((part) => new Entry(service, part), account);
   return new Entry(service, account, { linux: { store: "secret-service" } });
 }
 
+const openSaved = (account, connect) => renamed(connect(account), [connect(account, "Bloodcast Extensions")], "Password");
+
 // Windows keeps at most 2560 bytes per credential, and sign-in tokens are often longer.
 // Longer values are spread over numbered credentials, and the main one says how many there are.
 const partBytes = 2400;
+// The marker is part of what's stored, so it keeps the app's old name.
 const marker = "bloodcast-parts:";
 
 function splitEntry(open, account) {
@@ -49,7 +52,7 @@ function tokenStore(account, connect = openEntry) {
   let saved = {};
   if (account) {
     try {
-      entry = connect(account);
+      entry = openSaved(account, connect);
       const value = JSON.parse(entry.getPassword() ?? "{}");
       if (value && typeof value === "object" && !Array.isArray(value)) saved = value;
     } catch {}
@@ -72,7 +75,7 @@ function tokenStore(account, connect = openEntry) {
 // Password preferences. Saving fails loudly, because there is no plain text fallback.
 function secretStore(account, connect = openEntry) {
   let known = account ? undefined : {};
-  const entry = () => connect(`${account}:preferences`);
+  const entry = () => openSaved(`${account}:preferences`, connect);
   return {
     load() {
       if (known) return known;

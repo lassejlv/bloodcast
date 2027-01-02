@@ -27,7 +27,7 @@ const MAX_MEDIA_BYTES: usize = 4_194_304;
 /// How much encoded media the history holds before it drops old entries.
 const MAX_MEDIA_TOTAL: usize = 22_000_000;
 
-/// A serial above this means the archive wasn't written by Bloodcast.
+/// A serial above this means the archive wasn't written by Cuebar.
 const MAX_SERIAL: u64 = 1_000_000_000_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

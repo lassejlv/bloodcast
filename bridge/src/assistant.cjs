@@ -29,20 +29,20 @@ async function ask({ provider, prompt, limit = 16000, tokens }, signal, env = pr
   let url, body;
   if (provider === "ollama") {
     url = "http://127.0.0.1:11434/api/generate";
-    const model = env.BLOODCAST_OLLAMA_MODEL || "llama3.2";
+    const model = env.CUEBAR_OLLAMA_MODEL || "llama3.2";
     if (/cloud/i.test(model)) return { error: "Choose a local Ollama model." };
     body = { model, prompt, stream: false, options: { num_predict: tokens ?? 768 } };
   } else if (provider === "openai") {
-    if (!env.BLOODCAST_OPENAI_KEY) return { error: "Set BLOODCAST_OPENAI_KEY and relaunch Bloodcast." };
+    if (!env.CUEBAR_OPENAI_KEY) return { error: "Set CUEBAR_OPENAI_KEY and relaunch Cuebar." };
     url = "https://api.openai.com/v1/responses";
-    headers.Authorization = `Bearer ${env.BLOODCAST_OPENAI_KEY}`;
-    body = { model: env.BLOODCAST_OPENAI_MODEL || "gpt-4.1-mini", input: prompt, store: false, max_output_tokens: tokens ?? 1024 };
+    headers.Authorization = `Bearer ${env.CUEBAR_OPENAI_KEY}`;
+    body = { model: env.CUEBAR_OPENAI_MODEL || "gpt-4.1-mini", input: prompt, store: false, max_output_tokens: tokens ?? 1024 };
   } else if (provider === "anthropic") {
-    if (!env.BLOODCAST_ANTHROPIC_KEY) return { error: "Set BLOODCAST_ANTHROPIC_KEY and relaunch Bloodcast." };
+    if (!env.CUEBAR_ANTHROPIC_KEY) return { error: "Set CUEBAR_ANTHROPIC_KEY and relaunch Cuebar." };
     url = "https://api.anthropic.com/v1/messages";
-    headers["x-api-key"] = env.BLOODCAST_ANTHROPIC_KEY;
+    headers["x-api-key"] = env.CUEBAR_ANTHROPIC_KEY;
     headers["anthropic-version"] = "2023-06-01";
-    body = { model: env.BLOODCAST_ANTHROPIC_MODEL || "claude-sonnet-4-6", messages: [{ role: "user", content: prompt }], max_tokens: tokens ?? 1024 };
+    body = { model: env.CUEBAR_ANTHROPIC_MODEL || "claude-sonnet-4-6", messages: [{ role: "user", content: prompt }], max_tokens: tokens ?? 1024 };
   } else return { error: "Unknown AI provider." };
   try {
     const response = await send(url, { method: "POST", redirect: "error", headers, body: JSON.stringify(body), signal });

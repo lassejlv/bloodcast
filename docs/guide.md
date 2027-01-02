@@ -1,4 +1,4 @@
-# Using Bloodcast
+# Using Cuebar
 
 Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 
@@ -6,7 +6,7 @@ Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 
 | Key | What it does |
 | --- | --- |
-| `⌥ Space` | Open or hide Bloodcast (`Alt Space` on Linux and Windows) |
+| `⌥ Space` | Open or hide Cuebar (`Alt Space` on Linux and Windows) |
 | `↑` `↓` `Return` | Pick a result and run it |
 | `Tab` | Ask AI from the home page on a Mac or Windows, or change the filter elsewhere |
 | `⌘P` | Change the filter |
@@ -14,25 +14,25 @@ Shortcuts below are for macOS. Use Ctrl instead of ⌘ on Linux and Windows.
 | `⌘,` | Open settings |
 | `Esc` | Clear the search, go back, then hide |
 
-Bloodcast reopens where you left it. After 90 seconds, or once you've run something, it starts with an empty search again.
+Cuebar reopens where you left it. After 90 seconds, or once you've run something, it starts with an empty search again.
 
-If the shortcut is taken, Bloodcast tries `Ctrl Alt Space`. Most Wayland desktops reserve both, so bind the executable in your desktop's shortcut settings instead. It then runs once each time you press it.
+If the shortcut is taken, Cuebar tries `Ctrl Alt Space`. Most Wayland desktops reserve both, so bind the executable in your desktop's shortcut settings instead. It then runs once each time you press it.
 
-On a Mac, turn on **Replace Spotlight** in **Settings → General** to open Bloodcast with `⌘ Space`. Bloodcast turns Spotlight's shortcut off for you and gives it back when you turn the option off or quit. If another app already uses `⌘ Space`, Bloodcast keeps its usual shortcut.
+On a Mac, turn on **Replace Spotlight** in **Settings → General** to open Cuebar with `⌘ Space`. Cuebar turns Spotlight's shortcut off for you and gives it back when you turn the option off or quit. If another app already uses `⌘ Space`, Cuebar keeps its usual shortcut.
 
-On a Mac, the drop in the menu bar opens Bloodcast or its settings, checks for updates and quits it. Hide it with **Show in menu bar** in **Settings → General**.
+On a Mac, the drop in the menu bar opens Cuebar or its settings, checks for updates and quits it. Hide it with **Show in menu bar** in **Settings → General**.
 
-**Settings → General** on a Mac also lets you open Bloodcast at login, grant Accessibility access, choose whether updates check and install automatically, and quit Bloodcast.
+**Settings → General** on a Mac also lets you open Cuebar at login, grant Accessibility access, choose whether updates check and install automatically, and quit Cuebar.
 
 For a smaller launcher, turn on **Compact mode** in **Settings → Appearance** (it's directly in Settings on Linux and Windows). It shows only the search bar until you type or press `↓`.
 
-Messages from Bloodcast and its extensions appear in a small toast below the launcher, or at the bottom of the screen when the launcher is hidden.
+Messages from Cuebar and its extensions appear in a small toast below the launcher, or at the bottom of the screen when the launcher is hidden.
 
-Search for “Welcome to Bloodcast” to see the first-run window again, or “Quit Bloodcast” to stop it.
+Search for “Welcome to Cuebar” to see the first-run window again, or “Quit Cuebar” to stop it.
 
 ## Applications
 
-Bloodcast checks for installed, renamed and removed applications in the background every minute, even while the launcher is hidden. On macOS and Windows, changes in the Applications folders or Start menu also trigger an earlier check. Run **Refresh Applications and Extensions** to refresh both lists immediately.
+Cuebar checks for installed, renamed and removed applications in the background every minute, even while the launcher is hidden. On macOS and Windows, changes in the Applications folders or Start menu also trigger an earlier check. Run **Refresh Applications and Extensions** to refresh both lists immediately.
 
 On macOS, `⌘K` → **Uninstall Application…** quits an app and moves it to the Trash, so Finder's **Put Back** still works. It's offered for apps in `/Applications` and `~/Applications`, not for system apps. Apps installed by an administrator ask for your password. Settings and data in `~/Library` stay where they are.
 
@@ -46,11 +46,11 @@ On a Mac you can also press a shortcut that has Ctrl or Option in it, and use pu
 
 ## Pasting on a Mac
 
-Pasting emoji, snippets and clipboard entries into other apps needs Accessibility access. Without it, Bloodcast copies instead and offers to set it up. It opens the right page in System Settings with a small window next to it: drag the Bloodcast icon from there into the list. If you can't drag, click the icon and turn on Bloodcast in the list. From macOS 27.3, click **+** in System Settings and choose Bloodcast instead, then **Override System Protections**.
+Pasting emoji, snippets and clipboard entries into other apps needs Accessibility access. Without it, Cuebar copies instead and offers to set it up. It opens the right page in System Settings with a small window next to it: drag the Cuebar icon from there into the list. If you can't drag, click the icon and turn on Cuebar in the list. From macOS 27.3, click **+** in System Settings and choose Cuebar instead, then **Override System Protections**.
 
-If Bloodcast is already on there but still can't paste, the permission belongs to an older build. Select it, click **−** and add it again. **Settings → General → Permissions** shows what's allowed.
+If Cuebar is already on there but still can't paste, the permission belongs to an older build. Select it, click **−** and add it again. **Settings → General → Permissions** shows what's allowed.
 
-Bloodcast counts launches locally to rank results. It doesn't save your searches.
+Cuebar counts launches locally to rank results. It doesn't save your searches.
 
 ## Files
 
@@ -78,9 +78,9 @@ Keyword: gh
 https://github.com/search?q={query}
 ```
 
-Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Bloodcast to use one, or give it a hotkey.
+Snippets can use `{argument}`, `{date}`, `{time}` and `{clipboard}`. Quicklinks can't read the clipboard. Type the keyword in Cuebar to use one, or give it a hotkey.
 
-On a Mac, typing a snippet's keyword in any app replaces it with the snippet right away, as long as the keyword starts a word. `addr` expands after a space or at the start of a line, but not inside `maddr`. Keywords that start with a symbol, like `;addr`, expand anywhere. Snippets with `{argument}` open Bloodcast to ask for it, then paste into the app you were typing in. Your clipboard is put back afterwards, and the snippet stays out of clipboard history.
+On a Mac, typing a snippet's keyword in any app replaces it with the snippet right away, as long as the keyword starts a word. `addr` expands after a space or at the start of a line, but not inside `maddr`. Keywords that start with a symbol, like `;addr`, expand anywhere. Snippets with `{argument}` open Cuebar to ask for it, then paste into the app you were typing in. Your clipboard is put back afterwards, and the snippet stays out of clipboard history.
 
 This needs Accessibility access and doesn't work in password fields. Turn it off with **Expand snippets** in **Settings → General**. If one keyword starts another, like `addr` and `address`, the shorter one always wins, so give them distinct keywords. Linux and Windows don't expand snippets in other apps yet.
 
@@ -99,7 +99,7 @@ Type it the way you'd say it. The answer shows up as a card, Return copies it, a
 - **Time:** `5pm ldn in sf`, `time diff tokyo`, `monday in 3 weeks`, `days until christmas`, `week 44 2026`
 - **Commands:** `turn off my mac`, `make it dark`, `put this window on the left`, `open my downloads`, `where is my tax report`
 
-On a Mac with Apple Intelligence, sentences Bloodcast can't read are rewritten by Apple's on-device model. That takes about a second. The card shows how it was read, and Bloodcast still does the math itself. The model can't suggest shutting down, sleeping or anything else that would interrupt you.
+On a Mac with Apple Intelligence, sentences Cuebar can't read are rewritten by Apple's on-device model. That takes about a second. The card shows how it was read, and Cuebar still does the math itself. The model can't suggest shutting down, sleeping or anything else that would interrupt you.
 
 On Mac, `Tab` asks your default Ask AI provider. Apple Intelligence is the default until you choose another provider in Settings. There's no weather, stocks or flight tracking.
 
@@ -107,7 +107,7 @@ On Mac, `Tab` asks your default Ask AI provider. Apple Intelligence is the defau
 
 **Search Emoji & Symbols** pastes the one you pick into the app you were using. `Tab` changes the category, and `⌘K` can copy instead or set your skin tone.
 
-You don't need the exact name. `so tired`, `lgtm`, `:)`, `:thumbsup:` and typos like `rokcet` all work, along with some Danish words. The emoji you use most move up. It all runs on your computer. On a Mac, words Bloodcast doesn't know are matched with Apple's built-in word model.
+You don't need the exact name. `so tired`, `lgtm`, `:)`, `:thumbsup:` and typos like `rokcet` all work, along with some Danish words. The emoji you use most move up. It all runs on your computer. On a Mac, words Cuebar doesn't know are matched with Apple's built-in word model.
 
 ## System commands
 
@@ -117,7 +117,7 @@ Search for **Shut Down**, **Restart**, **Sleep**, **Lock Screen**, **Empty Trash
 
 `⌘N` creates a note and `⌘S` saves it. The first line is the title. **Create Daily Note** makes one for today, **Search Notes** searches titles and text, and `⌘.` pins a note.
 
-Notes are Markdown files in `~/.bloodcast/notes`. They aren't synced or encrypted.
+Notes are Markdown files in `~/.cuebar/notes`. They aren't synced or encrypted.
 
 ## Clipboard history
 
@@ -129,24 +129,24 @@ This is off until you turn it on, because it can pick up sensitive things. It ke
 
 ## Ask AI
 
-Open **Bloodcast Settings → Ask AI** to choose a default. On Mac and Windows, type a question on the home screen and press `Tab` to use it. Open **Ask AI** to choose a different provider for one question. Press `Esc` to cancel.
+Open **Cuebar Settings → Ask AI** to choose a default. On Mac and Windows, type a question on the home screen and press `Tab` to use it. Open **Ask AI** to choose a different provider for one question. Press `Esc` to cancel.
 
 - **Apple Intelligence** runs on your Mac, if it supports it and has it turned on.
-- **Ollama** runs locally on `127.0.0.1:11434`. It uses `llama3.2` unless you set `BLOODCAST_OLLAMA_MODEL`. You need to download the model yourself.
-- **Codex CLI** and **Claude Code** use the command line tools installed on your computer. Sign in from Terminal with `codex login` or `claude auth login`. Bloodcast runs a new noninteractive session for each question. You don’t need a separate Bloodcast API key.
-- **OpenAI** and **Anthropic** need `BLOODCAST_OPENAI_KEY` or `BLOODCAST_ANTHROPIC_KEY`. Change the model with `BLOODCAST_OPENAI_MODEL` or `BLOODCAST_ANTHROPIC_MODEL`.
+- **Ollama** runs locally on `127.0.0.1:11434`. It uses `llama3.2` unless you set `CUEBAR_OLLAMA_MODEL`. You need to download the model yourself.
+- **Codex CLI** and **Claude Code** use the command line tools installed on your computer. Sign in from Terminal with `codex login` or `claude auth login`. Cuebar runs a new noninteractive session for each question. You don’t need a separate Cuebar API key.
+- **OpenAI** and **Anthropic** need `CUEBAR_OPENAI_KEY` or `CUEBAR_ANTHROPIC_KEY`. Change the model with `CUEBAR_OPENAI_MODEL` or `CUEBAR_ANTHROPIC_MODEL`.
 
 ### Follow-up questions
 
 After an answer, type a follow-up and press Return to keep the conversation going with the same provider. `⌘K` can copy the answer or the whole conversation, save it as a note, or start a **New Chat**. `Esc` clears what you typed, then stops an answer that's still coming, then goes back.
 
-The conversation stays when you close Bloodcast or leave Ask AI, so `Tab` on the home screen carries on where you left off. It starts over after 30 minutes without a new question. Conversations live in memory only and are never saved unless you choose **Save as Note**.
+The conversation stays when you close Cuebar or leave Ask AI, so `Tab` on the home screen carries on where you left off. It starts over after 30 minutes without a new question. Conversations live in memory only and are never saved unless you choose **Save as Note**.
 
 To keep costs steady, each follow-up sends a short version of the conversation instead of all of it. The last two exchanges go in nearly whole, older ones are shortened, and the oldest drop out. A long conversation uses about as many tokens per question as a short one, but the provider may forget details from much earlier.
 
 ### AI Commands
 
-Select text in any app, open Bloodcast and run **Fix Spelling and Grammar**, **Improve Writing**, **Change Tone to Professional**, **Change Tone to Friendly**, **Make Shorter**, **Summarize**, **Explain This in Simple Terms** or **Find Bugs in Code**. They use your default provider and open as a new conversation, so you can ask follow-ups. For the ones that rewrite text, Return pastes the result over your selection. Give a command a hotkey to run it without opening Bloodcast. Reading the selection needs Accessibility access on a Mac. They read only what you selected, never your clipboard.
+Select text in any app, open Cuebar and run **Fix Spelling and Grammar**, **Improve Writing**, **Change Tone to Professional**, **Change Tone to Friendly**, **Make Shorter**, **Summarize**, **Explain This in Simple Terms** or **Find Bugs in Code**. They use your default provider and open as a new conversation, so you can ask follow-ups. For the ones that rewrite text, Return pastes the result over your selection. Give a command a hotkey to run it without opening Cuebar. Reading the selection needs Accessibility access on a Mac. They read only what you selected, never your clipboard.
 
 To make your own, run **Create AI Command**. Like a snippet, it has a name and keyword line, then the prompt:
 
@@ -157,27 +157,27 @@ Translate this to Danish and reply with only the translation:
 {selection}
 ```
 
-`{selection}` is the text you've selected. A prompt without it works as a saved question, like `Give me a dinner idea with {argument}`. `{argument}` asks for input first, and `{date}` and `{time}` work too. Your commands appear in search with the built-in ones, can have aliases and hotkeys, and `⌘K` can edit or delete them. When a command used your selection, `⌘K` → **Paste to Active App** puts the answer back. They're saved as plain text in `~/.bloodcast/ai-commands.json`, so keep secrets out of them.
+`{selection}` is the text you've selected. A prompt without it works as a saved question, like `Give me a dinner idea with {argument}`. `{argument}` asks for input first, and `{date}` and `{time}` work too. Your commands appear in search with the built-in ones, can have aliases and hotkeys, and `⌘K` can edit or delete them. When a command used your selection, `⌘K` → **Paste to Active App** puts the answer back. They're saved as plain text in `~/.cuebar/ai-commands.json`, so keep secrets out of them.
 
 ### Privacy and limits
 
-The CLIs run locally and may send your question to a remote model. Bloodcast sends it as soon as you ask, without a confirmation. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
+The CLIs run locally and may send your question to a remote model. Cuebar sends it as soon as you ask, without a confirmation. There is no automatic fallback to another provider. Your plan’s charges and usage limits may apply.
 
 ### Choosing CLI models and reasoning effort
 
 In **Settings → Ask AI**, choose a model separately for **Codex CLI** and **Claude Code**. Your choices apply to the next question and stay saved when you switch providers. Codex suggestions come from its local model catalog when available. Claude Code offers model aliases such as `sonnet` and `opus`. Availability depends on your CLI version and account.
 
-Choose **Custom…** on Mac or type directly into the model field on Linux or Windows to enter another model ID. **Automatic** uses the corresponding `BLOODCAST_CODEX_MODEL` or `BLOODCAST_CLAUDE_MODEL` environment variable if set. Otherwise the CLI chooses its default.
+Choose **Custom…** on Mac or type directly into the model field on Linux or Windows to enter another model ID. **Automatic** uses the corresponding `CUEBAR_CODEX_MODEL` or `CUEBAR_CLAUDE_MODEL` environment variable if set. Otherwise the CLI chooses its default.
 
-Set **Reasoning effort** for each tool from **Low** to **Max**. Higher levels take longer and use more of your plan, so Bloodcast waits up to 10 minutes instead of 2 from **High** up. **Automatic** leaves the level to the CLI.
+Set **Reasoning effort** for each tool from **Low** to **Max**. Higher levels take longer and use more of your plan, so Cuebar waits up to 10 minutes instead of 2 from **High** up. **Automatic** leaves the level to the CLI.
 
-Bloodcast looks on `PATH` and in common installation folders. On Windows, use native executables. To choose another executable, set `BLOODCAST_CODEX_PATH` or `BLOODCAST_CLAUDE_PATH` to its absolute path in Bloodcast’s environment. Restart Bloodcast after changing environment variables.
+Cuebar looks on `PATH` and in common installation folders. On Windows, use native executables. To choose another executable, set `CUEBAR_CODEX_PATH` or `CUEBAR_CLAUDE_PATH` to its absolute path in Cuebar’s environment. Restart Cuebar after changing environment variables.
 
 ## Extensions
 
-You choose whether to use Raycast extensions the first time you open Bloodcast, and you can change it in Settings. With them off, the Store and extension commands are hidden. On a Mac, the first use downloads the part that runs them, about 20 MB, into `~/.bloodcast/runtime`. Turning extensions off removes that download, unless your clipboard history is encrypted, because that needs it too.
+You choose whether to use Raycast extensions the first time you open Cuebar, and you can change it in Settings. With them off, the Store and extension commands are hidden. On a Mac, the first use downloads the part that runs them, about 20 MB, into `~/.cuebar/runtime`. Turning extensions off removes that download, unless your clipboard history is encrypted, because that needs it too.
 
-Open **Store** to search Raycast's catalog. Return shows the details, and Return again installs after you confirm. `⌘K` has the source, the original listing and uninstall. Uninstalling keeps the extension's settings, and Bloodcast won't remove a copy you've changed.
+Open **Store** to search Raycast's catalog. Return shows the details, and Return again installs after you confirm. `⌘K` has the source, the original listing and uninstall. Uninstalling keeps the extension's settings, and Cuebar won't remove a copy you've changed.
 
 Your search text goes to Raycast. If their catalog is down, you can still use what you've installed and the 20 [bundled extensions](../bridge/STORE.md).
 
@@ -185,25 +185,31 @@ Manage what you've installed in **Settings → Extensions**, or with **Manage Ex
 
 To run one from source, open **Manage Extensions → Open Extensions Folder**, copy its folder in and run **Reload Extensions**. Install its dependencies yourself first. [examples/symbols](../examples/symbols) is a small one to try.
 
-Some extensions, such as Linear, ask you to sign in. On a Mac or Windows your browser opens, and Bloodcast keeps the sign-in in your Keychain or Credential Manager. To log out, use `⌘K` → **Configure Extension** → `⌘K` → **Log Out**. On Linux most of these sign-ins don't work yet.
+Some extensions, such as Linear, ask you to sign in. On a Mac or Windows your browser opens, and Cuebar keeps the sign-in in your Keychain or Credential Manager. To log out, use `⌘K` → **Configure Extension** → `⌘K` → **Log Out**. On Linux most of these sign-ins don't work yet.
 
-If an extension needs settings first, such as an API key, Bloodcast shows them and then runs the command. Extensions that use Raycast AI ask the provider you chose in **Settings → Ask AI**, which can count toward your plan. They can't do that while running in the background.
+If an extension needs settings first, such as an API key, Cuebar shows them and then runs the command. Extensions that use Raycast AI ask the provider you chose in **Settings → Ask AI**, which can count toward your plan. They can't do that while running in the background.
 
-Some extensions work on the text you've selected in another app. On a Mac that needs Accessibility access. On Windows, Bloodcast reads the selection from the app in front, or copies it and puts the clipboard back. Apps that don't share their selection get a copy command instead, and your clipboard is put back afterwards.
+Some extensions work on the text you've selected in another app. On a Mac that needs Accessibility access. On Windows, Cuebar reads the selection from the app in front, or copies it and puts the clipboard back. Apps that don't share their selection get a copy command instead, and your clipboard is put back afterwards.
 
-Some commands live in the Mac menu bar, or in the Windows notification area, and some run on a schedule. Both start after you run them once, and menu bar items come back when Bloodcast restarts. To stop one, select it and use `⌘K` → **Remove from Menu Bar**, **Remove from Notification Area** or **Turn Off Background Refresh**.
+Some commands live in the Mac menu bar, or in the Windows notification area, and some run on a schedule. Both start after you run them once, and menu bar items come back when Cuebar restarts. To stop one, select it and use `⌘K` → **Remove from Menu Bar**, **Remove from Notification Area** or **Turn Off Background Refresh**.
 
-Change an extension's settings with `⌘K` → **Configure Extension**. Passwords, tokens and API keys are saved in your system keyring, and a blank password field keeps the saved one. Everything else is plain text in `~/.bloodcast/storage`. The [bridge notes](../bridge/README.md) list what works and what doesn't.
+Change an extension's settings with `⌘K` → **Configure Extension**. Passwords, tokens and API keys are saved in your system keyring, and a blank password field keeps the saved one. Everything else is plain text in `~/.cuebar/storage`. The [bridge notes](../bridge/README.md) list what works and what doesn't.
 
 ## Updates
 
-The macOS download checks for updates once a day and asks before it installs one. Run **Check for Updates** to look now. Updating restarts Bloodcast, which clears clipboard history unless it's encrypted.
+The macOS download checks for updates once a day and asks before it installs one. Run **Check for Updates** to look now. Updating restarts Cuebar, which clears clipboard history unless it's encrypted.
 
 If you built it yourself, pull and build again.
 
 ## Where things are saved
 
-Everything is in `~/.bloodcast`. Set `BLOODCAST_HOME` to use another folder.
+Everything is in `~/.cuebar`. Set `CUEBAR_HOME` to use another folder.
+
+## Coming from Bloodcast
+
+Cuebar was called Bloodcast up to version 0.5. The first time it opens, it moves `~/.bloodcast` to `~/.cuebar` with everything in it. On macOS and Linux a link stays behind, so anything that points to the old folder still works. Saved passwords, sign-ins and encrypted clipboard history come along too, and environment variables that start with `BLOODCAST_` are still read.
+
+Updating keeps the app's file name, so it can still be `Bloodcast.app` in your Applications folder. To change that, quit Cuebar, rename the file to `Cuebar.app` and open it again. If you downloaded Cuebar yourself instead, delete `Bloodcast.app` so you don't run both.
 
 ## Data
 

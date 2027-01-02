@@ -343,7 +343,7 @@ static std::vector<BYTE> download(const std::wstring &address) {
     parts.lpszUrlPath = path;
     parts.dwUrlPathLength = ARRAYSIZE(path);
     if (!WinHttpCrackUrl(address.c_str(), (DWORD)address.size(), 0, &parts) || parts.nScheme != INTERNET_SCHEME_HTTPS) return data;
-    static HINTERNET session = WinHttpOpen(L"Bloodcast", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+    static HINTERNET session = WinHttpOpen(L"Cuebar", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
     HINTERNET server = session ? WinHttpConnect(session, host, parts.nPort, 0) : nullptr;
     HINTERNET request = server ? WinHttpOpenRequest(server, L"GET", path, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE) : nullptr;
     DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, off = WINHTTP_DISABLE_COOKIES;

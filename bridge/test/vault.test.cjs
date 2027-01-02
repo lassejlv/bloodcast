@@ -6,7 +6,7 @@ const test = require("node:test");
 const { vault } = require("../src/vault.cjs");
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bloodcast-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cuebar-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const state = path.join(root, "state");
   const keys = new Map();
@@ -28,6 +28,42 @@ test("no state or key is created on first load or invalid input", (t) => {
   assert.ok(run("other").error);
   assert.equal(keys.size, 0);
   assert.equal(fs.existsSync(state), false);
+});
+
+test("a history saved by Bloodcast opens after its folder moved, and its key moves along", (t) => {
+  const { state: root } = fixture(t);
+  const credentials = new Map();
+  const connect = (account, service = "Cuebar Clipboard") => {
+    const id = `${service}/${account}`;
+    return {
+      getSecret: () => credentials.has(id) ? Array.from(credentials.get(id)) : null,
+      setSecret(key) { assert.ok(key instanceof Uint8Array); credentials.set(id, Buffer.from(key)); },
+      deleteCredential: () => credentials.delete(id),
+    };
+  };
+  const services = () => [...credentials.keys()].map((id) => id.split("/")[0]);
+  const old = (account) => connect(account, "Bloodcast Clipboard");
+  for (const [from, to, save] of [
+    [".bloodcast", ".cuebar", old],
+    ["chosen", "chosen", old],
+    // The folder can stay where it is for a while when it couldn't move at first.
+    [".bloodcast", ".cuebar", connect],
+  ]) {
+    const before = path.join(root, from, "storage");
+    const after = path.join(root, to, "storage");
+    assert.deepEqual(vault(before, { op: "vault-save", payload: '["kept"]' }, save), {});
+    fs.renameSync(path.join(root, from), path.join(root, to));
+    const locked = (account, service) => ({ ...connect(account, service), setSecret() { throw new Error("locked"); } });
+    assert.deepEqual(vault(after, { op: "vault-load" }, locked), { payload: '["kept"]' });
+    assert.equal(credentials.size, 1);
+    assert.deepEqual(vault(after, { op: "vault-load" }, connect), { payload: '["kept"]' });
+    assert.deepEqual(services(), ["Cuebar Clipboard"]);
+    assert.deepEqual(vault(after, { op: "vault-save", payload: '["new"]' }, connect), {});
+    assert.deepEqual(vault(after, { op: "vault-load" }, connect), { payload: '["new"]' });
+    assert.deepEqual(vault(after, { op: "vault-clear" }, connect), {});
+    assert.equal(credentials.size, 0);
+    fs.rmSync(path.join(root, to), { recursive: true });
+  }
 });
 
 test("history round-trips as opaque UTF-8 with fresh encryption for every save", (t) => {

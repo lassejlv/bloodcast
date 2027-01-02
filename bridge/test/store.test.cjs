@@ -9,7 +9,7 @@ const { createInterface } = require("node:readline");
 const { store } = require("../src/store.cjs");
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "bloodcast-store-"));
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "cuebar-store-"));
   t.after(() => bridge.clean(dir));
   const root = path.join(dir, "extensions");
   const state = path.join(dir, "state");

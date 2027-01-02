@@ -11,7 +11,7 @@ use crate::search::catalog::{Kind, Row};
 use crate::search::index::changed_app_keys;
 
 /// Stands for the running program until [`start_system`] fills in its path.
-const OWN_PROGRAM: &str = "bloodcast";
+const OWN_PROGRAM: &str = "cuebar";
 
 pub(crate) fn trash_name() -> String {
     if on_windows() { "Recycle Bin" } else { "Trash" }.to_owned()
@@ -354,8 +354,8 @@ pub(crate) fn finish_system(s: &mut State, ok: bool, message: &str) {
     }
     if message.contains("-1743") {
         if confirmed(
-            "Allow Bloodcast to do this?",
-            "Bloodcast needs to control Finder and System Events. Allow both, then try again.",
+            "Allow Cuebar to do this?",
+            "Cuebar needs to control Finder and System Events. Allow both, then try again.",
             "Allow…",
             false,
         ) {

@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 const { crc32 } = require("node:zlib");
 const { moveFolder } = require("./folders.cjs");
 
+// Every installed extension has one, so it keeps the app's old name. So does the one in store.cjs.
 const receipt = ".bloodcast-release";
 const MiB = 1024 * 1024;
 const maxDownload = 24 * MiB;

@@ -11,7 +11,7 @@ uint32_t bc_copy(const uint8_t *text, size_t len) {
 uint32_t bc_copy_rich(uint32_t kind, const uint8_t *data, size_t len);
 
 /**
- * whether macOS lets bloodcast control other apps right now
+ * whether macOS lets cuebar control other apps right now
  *
  * accessibility access includes posting keys, and unlike AXIsProcessTrusted this asks macOS on every call,
  * so a change in system settings counts without a restart

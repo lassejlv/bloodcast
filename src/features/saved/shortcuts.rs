@@ -752,7 +752,7 @@ pub(crate) fn expand_snippet(s: &mut State, payload: &str) {
     if takes_input(&item) {
         if s.window != Window::Panel {
             native::expand(keyword.as_bytes());
-            let text = format!("Close Bloodcast’s other window to use {}", item.name);
+            let text = format!("Close Cuebar’s other window to use {}", item.name);
             toast(s, Tone::Info, &text);
             return;
         }

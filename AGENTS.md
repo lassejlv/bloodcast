@@ -31,4 +31,6 @@ See [docs/development.md](docs/development.md) for system packages, the bridge t
 
 ## Paths installed apps rely on
 
-`bridge/bridge.cjs`, `bridge/runtime.sh`, `bridge/store`, `data` and `icons` are looked up at run time under the app's resources or `BLOODCAST_ASSETS`. Keep them where they are.
+`bridge/bridge.cjs`, `bridge/runtime.sh`, `bridge/store`, `data` and `icons` are looked up at run time under the app's resources or `CUEBAR_ASSETS`. Keep them where they are.
+
+The app was called Bloodcast up to version 0.5. `src/app/renamed.rs` and `bridge/src/renamed.cjs` carry over what people have from it. Names that still say Bloodcast, like the bundle identifier and the receipts in installed extensions, are stored on people's computers, so don't rename them.

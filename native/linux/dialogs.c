@@ -213,7 +213,7 @@ void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t 
         gtk_window_present(GTK_WINDOW(welcome));
         return;
     }
-    welcome = secondary_window("Welcome to Bloodcast", FALSE);
+    welcome = secondary_window("Welcome to Cuebar", FALSE);
     g_signal_connect(welcome, "destroy", G_CALLBACK(welcome_closed), NULL);
     GtkWidget *box = preferences_box(welcome);
     g_autofree char *path = string(logo, logo_len);
@@ -223,7 +223,7 @@ void bc_welcome(uint32_t flags, uint32_t light, uint32_t history, const uint8_t 
         pack(box, gtk_image_new_from_pixbuf(image), FALSE);
     }
     GtkWidget *keys = gtk_box_new(GTK_ORIENTATION_VERTICAL, 7);
-    preference(keys, "Open Bloodcast", NULL, gtk_label_new(flags & 2 ? shortcut_text(flags) : "Launch manually"));
+    preference(keys, "Open Cuebar", NULL, gtk_label_new(flags & 2 ? shortcut_text(flags) : "Launch manually"));
     preference(keys, "Open a result", NULL, gtk_label_new("Enter"));
     preference(keys, "Show actions", NULL, gtk_label_new("Ctrl + K"));
     pack(box, keys, FALSE);

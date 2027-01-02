@@ -102,7 +102,7 @@ fn main() {
         "macos" => macos(),
         "linux" => linux(),
         "windows" => windows(),
-        _ => panic!("Bloodcast runs on macOS, Linux and Windows, not {system}"),
+        _ => panic!("Cuebar runs on macOS, Linux and Windows, not {system}"),
     }
 }
 
@@ -113,7 +113,7 @@ fn macos() {
         .flag("-fobjc-arc")
         .flag("-std=c23")
         .extra_warnings(false)
-        .compile("bloodcast_native");
+        .compile("cuebar_native");
     for framework in MACOS_FRAMEWORKS {
         println!("cargo:rustc-link-lib=framework={framework}");
     }
@@ -156,7 +156,7 @@ fn linux() {
         .files(LINUX_SOURCES)
         .includes(packages.iter().flat_map(|package| &package.include_paths))
         .extra_warnings(false)
-        .compile("bloodcast_native");
+        .compile("cuebar_native");
     for package in &packages {
         for path in &package.link_paths {
             println!("cargo:rustc-link-search=native={}", path.display());
@@ -173,7 +173,7 @@ fn windows() {
         environment, "msvc",
         "the Windows code needs the MSVC build tools and the Windows SDK"
     );
-    build_windows("CC", cc::Build::new().files(WINDOWS_C_SOURCES)).compile("bloodcast_native");
+    build_windows("CC", cc::Build::new().files(WINDOWS_C_SOURCES)).compile("cuebar_native");
     build_windows(
         "CXX",
         cc::Build::new()
@@ -182,7 +182,7 @@ fn windows() {
             .std("c++17")
             .flag("/EHsc"),
     )
-    .compile("bloodcast_shell");
+    .compile("cuebar_shell");
     for library in WINDOWS_LIBRARIES {
         println!("cargo:rustc-link-lib={library}");
     }
@@ -191,9 +191,7 @@ fn windows() {
     println!("cargo:rustc-link-lib=delayimp");
     let root = env::var("CARGO_MANIFEST_DIR").expect("Cargo names the package folder");
     println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
-    println!(
-        "cargo:rustc-link-arg-bins=/MANIFESTINPUT:{root}\\native\\windows\\Bloodcast.manifest"
-    );
+    println!("cargo:rustc-link-arg-bins=/MANIFESTINPUT:{root}\\native\\windows\\Cuebar.manifest");
 }
 
 /// The Windows code is written for Clang, so use it unless the environment names a compiler.

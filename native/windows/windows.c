@@ -1,6 +1,6 @@
 #include "panel.h"
 
-static const wchar_t panelClass[] = L"BloodcastLauncher", toastClass[] = L"BloodcastToast";
+static const wchar_t panelClass[] = L"CuebarLauncher", toastClass[] = L"CuebarToast";
 struct Panel ui;
 
 int px(int value) {
@@ -90,7 +90,7 @@ wchar_t *panel_asset(const wchar_t *file) {
     enum { Limit = 1024 };
     wchar_t *path = calloc(Limit, sizeof *path);
     if (!path) return NULL;
-    DWORD len = GetEnvironmentVariableW(L"BLOODCAST_ASSETS", path, Limit);
+    DWORD len = GetEnvironmentVariableW(L"CUEBAR_ASSETS", path, Limit);
     if (!len) {
         len = GetModuleFileNameW(NULL, path, Limit);
         wchar_t *slash = len && len < Limit ? wcsrchr(path, L'\\') : NULL;
@@ -133,7 +133,7 @@ static void homeMenu(void) {
     AppendMenuW(menu, MF_STRING, 26, L"New Note\tCtrl+N");
     AppendMenuW(menu, MF_STRING, 8, L"Settings…\tCtrl+,");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(menu, MF_STRING, 11, L"Quit Bloodcast\tCtrl+Q");
+    AppendMenuW(menu, MF_STRING, 11, L"Quit Cuebar\tCtrl+Q");
     RECT rect;
     GetWindowRect(ui.brand, &rect);
     UINT choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, rect.left, rect.bottom + px(6), 0, ui.window, NULL);
@@ -315,7 +315,7 @@ uint32_t bc_open(void) {
     WNDCLASSW wc = {.lpfnWndProc = panelProc, .hInstance = GetModuleHandleW(NULL),
                     .hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512)), .lpszClassName = panelClass};
     if (!RegisterClassW(&wc)) goto fail;
-    ui.window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, panelClass, L"Bloodcast",
+    ui.window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, panelClass, L"Cuebar",
                                 WS_POPUP | WS_CLIPCHILDREN, 0, 0, px(Width), px(Height), NULL, NULL, wc.hInstance, NULL);
     if (!ui.window) goto fail;
     layered(ui.window, 255);
@@ -326,7 +326,7 @@ uint32_t bc_open(void) {
                                toastClass, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, wc.hInstance, NULL);
     if (!ui.toast) goto fail;
     layered(ui.toast, 255);
-    ui.mark = asset(L"bloodcast.png", 20);
+    ui.mark = asset(L"cuebar.png", 20);
     ui.arrow = asset(L"arrow-left.png", 20);
     ui.store = asset(L"store.png", 14);
     theme(FALSE);
@@ -369,7 +369,7 @@ uint32_t bc_open(void) {
     ui.metadata = child(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS | SS_CENTERIMAGE, ui.fine);
     ui.status = child(L"STATIC", L"", SS_OWNERDRAW | WS_VISIBLE, ui.fine);
     ui.page = child(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS | SS_CENTERIMAGE, ui.search);
-    ui.brand = child(L"BUTTON", L"Bloodcast", BS_OWNERDRAW, ui.fine);
+    ui.brand = child(L"BUTTON", L"Cuebar", BS_OWNERDRAW, ui.fine);
     ui.back = child(L"BUTTON", L"Back", BS_OWNERDRAW, ui.fine);
     ui.filter = child(L"BUTTON", L"", BS_OWNERDRAW, ui.fine);
     ui.primary = child(L"BUTTON", L"", BS_OWNERDRAW, ui.fine);

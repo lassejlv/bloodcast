@@ -2,7 +2,7 @@
 # Sign an assembled app from the inside out, then notarize and staple it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-app=${1:?Usage: sign.sh /path/to/Bloodcast.app}
+app=${1:?Usage: sign.sh /path/to/Cuebar.app}
 [[ "${APPLE_TEAM_ID:-}" =~ ^[A-Z0-9]{10}$ && -n "${APPLE_SIGN_IDENTITY:-}" ]] || { echo "Set APPLE_TEAM_ID and APPLE_SIGN_IDENTITY." >&2; exit 1; }
 
 args=(--force --sign "$APPLE_SIGN_IDENTITY" --options runtime --timestamp)
@@ -16,7 +16,7 @@ codesign "${args[@]}" "$sparkle/Versions/B/Autoupdate"
 codesign "${args[@]}" "$sparkle/Versions/B/Updater.app"
 codesign "${args[@]}" "$sparkle"
 codesign "${args[@]}" "$app/Contents/MacOS/Assistant"
-codesign "${args[@]}" --entitlements native/macos/Bloodcast.entitlements "$app"
+codesign "${args[@]}" --entitlements native/macos/Cuebar.entitlements "$app"
 
 while IFS= read -r -d '' file; do
     [[ "$(file -b "$file")" == Mach-O* ]] || continue

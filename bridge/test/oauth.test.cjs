@@ -123,6 +123,32 @@ test("long values are split over credentials that Windows can store", () => {
   assert.equal(kept.size, 0);
 });
 
+test("sign-ins and passwords saved by Bloodcast carry over once and stay gone after a log out", () => {
+  const { secretStore, tokenStore } = require("../src/tokens.cjs");
+  const keyring = new Map();
+  const connect = (account, service = "Cuebar Extensions") => {
+    const id = `${service}/${account}`;
+    return {
+      getPassword: () => keyring.get(id) ?? null,
+      setPassword: (value) => keyring.set(id, value),
+      deleteCredential: () => keyring.delete(id),
+    };
+  };
+  keyring.set("Bloodcast Extensions/linear", JSON.stringify({ linear: { accessToken: "kept" } }));
+  keyring.set("Bloodcast Extensions/linear:preferences", JSON.stringify({ "extension:token": "typed" }));
+  const locked = (account, service) => ({ ...connect(account, service), setPassword() { throw new Error("locked"); } });
+  assert.equal(tokenStore("linear", locked).get("linear").accessToken, "kept");
+  assert.equal(keyring.size, 2);
+  assert.equal(tokenStore("linear", connect).get("linear").accessToken, "kept");
+  assert.deepEqual(secretStore("linear", connect).load(), { "extension:token": "typed" });
+  assert.deepEqual([...keyring.keys()], ["Cuebar Extensions/linear", "Cuebar Extensions/linear:preferences"]);
+  keyring.set("Bloodcast Extensions/linear", "{}");
+  tokenStore("linear", connect).delete("linear");
+  secretStore("linear", connect).save({});
+  assert.equal(keyring.size, 0);
+  assert.equal(tokenStore("linear", connect).get("linear"), undefined);
+});
+
 test("saved sign-ins survive a new run, stay per extension and are erased on log out", async () => {
   const keyring = new Map();
   const connect = (account) => ({

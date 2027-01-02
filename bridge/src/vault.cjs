@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { renamed } = require("./renamed.cjs");
 
 const maxBytes = 32 * 1024 * 1024;
 const version = Buffer.from("BCH1");
@@ -8,9 +9,22 @@ const ivBytes = 12;
 const tagBytes = 16;
 const headerBytes = version.length + ivBytes + tagBytes;
 
-function openEntry(account) {
+function openEntry(account, service = "Cuebar Clipboard") {
   const { Entry } = require("@napi-rs/keyring");
-  return new Entry("Bloodcast Clipboard", account, { linux: { store: "secret-service" } });
+  return new Entry(service, account, { linux: { store: "secret-service" } });
+}
+
+const accountOf = (file) => crypto.createHash("sha256").update(file).digest("hex");
+
+// The account is the path of the file, and the app moves ~/.bloodcast to ~/.cuebar.
+function openKey(file, connect) {
+  const folder = path.dirname(path.dirname(file));
+  const earlier = [connect(accountOf(file), "Bloodcast Clipboard")];
+  if (path.basename(folder) === ".cuebar") {
+    const account = accountOf(path.join(path.dirname(folder), ".bloodcast", path.relative(folder, file)));
+    earlier.push(connect(account, "Bloodcast Clipboard"), connect(account));
+  }
+  return renamed(connect(accountOf(file)), earlier, "Secret");
 }
 
 function save(file, key, payload) {
@@ -57,12 +71,11 @@ function vault(stateDir, request, connect = openEntry) {
   let error = "Couldn’t access the clipboard history file.";
   try {
     const file = path.resolve(stateDir, "clipboard.vault");
-    const account = crypto.createHash("sha256").update(file).digest("hex");
     if (op === "vault-clear") {
       fs.rmSync(file, { force: true });
       fs.rmSync(`${file}.tmp`, { force: true });
       error = "Couldn’t remove the clipboard history key. Unlock the system keyring and try again.";
-      connect(account).deleteCredential();
+      openKey(file, connect).deleteCredential();
       return {};
     }
 
@@ -74,7 +87,7 @@ function vault(stateDir, request, connect = openEntry) {
     if (!stat) fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
 
     error = "Couldn’t access the system keyring. Make sure it’s available and unlocked.";
-    const entry = connect(account);
+    const entry = openKey(file, connect);
     const secret = entry.getSecret();
     if (secret === null && !stat) {
       key = crypto.randomBytes(32);

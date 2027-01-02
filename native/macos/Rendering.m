@@ -108,7 +108,7 @@ static void layoutFooter(NSString *status, NSString *action) {
         app.primary.frame = NSMakeRect(4, 4, first, 28);
         app.actions.frame = NSMakeRect(6 + first, 4, second, 28);
     }
-    BOOL home = !app.depth && [status isEqual:@"Bloodcast"];
+    BOOL home = !app.depth && [status isEqual:@"Cuebar"];
     app.launcherMenu.hidden = !home;
     app.mark.hidden = app.status.hidden = home;
     app.status.stringValue = status;
@@ -123,7 +123,7 @@ static void layoutFooter(NSString *status, NSString *action) {
 
 void showUpdateBadge(void) {
     app.updateBadge.hidden = !app.availableVersion;
-    [app.launcherMenu setAccessibilityLabel:app.availableVersion ? @"Bloodcast Menu, update available" : @"Bloodcast Menu"];
+    [app.launcherMenu setAccessibilityLabel:app.availableVersion ? @"Cuebar Menu, update available" : @"Cuebar Menu"];
 }
 
 void dissolve(NSView *view, CGFloat band) {

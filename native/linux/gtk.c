@@ -93,7 +93,7 @@ static const char css[] =
     "#launcher .icon { min-width:24px; min-height:24px; border-radius:6px; }";
 
 static GtkWidget *glyph(const char *file, int size, gboolean light) {
-    const char *assets = g_getenv("BLOODCAST_ASSETS");
+    const char *assets = g_getenv("CUEBAR_ASSETS");
     g_autofree char *exe = assets ? NULL : g_file_read_link("/proc/self/exe", NULL);
     g_autofree char *dir = exe ? g_path_get_dirname(exe) : NULL;
     if (!assets && !dir) return NULL;
@@ -263,7 +263,7 @@ uint32_t bc_open(void) {
     g_object_set(gtk_settings_get_default(), "gtk-enable-animations", FALSE, NULL);
     window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(window, "launcher");
-    gtk_window_set_title(GTK_WINDOW(window), "Bloodcast");
+    gtk_window_set_title(GTK_WINDOW(window), "Cuebar");
     gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
     gtk_window_set_resizable(GTK_WINDOW(window), FALSE);
     gtk_window_set_keep_above(GTK_WINDOW(window), TRUE);

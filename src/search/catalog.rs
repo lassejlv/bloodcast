@@ -256,13 +256,13 @@ pub(crate) fn builtins() -> Vec<Row> {
             "notes",
             "Search Notes",
             "notebook",
-            "bloodcast notes browse markdown",
+            "cuebar notes browse markdown",
         ),
         ("create", "Create Note", "pen", "new note write"),
         ("daily", "Create Daily Note", "note", "journal today"),
         (
             "toggle-notes",
-            "Bloodcast Notes",
+            "Cuebar Notes",
             "notebook",
             "raycast notes latest",
         ),
@@ -279,7 +279,7 @@ pub(crate) fn builtins() -> Vec<Row> {
             "emoticon smiley picker character",
         ),
         ("calculator", "Calculator", "calculator", "math calculate"),
-        ("settings", "Bloodcast Settings", "settings", "preferences"),
+        ("settings", "Cuebar Settings", "settings", "preferences"),
         (
             "refresh",
             "Refresh Applications and Extensions",
@@ -288,11 +288,11 @@ pub(crate) fn builtins() -> Vec<Row> {
         ),
         (
             "welcome",
-            "Welcome to Bloodcast",
+            "Welcome to Cuebar",
             "command",
             "onboarding setup guide",
         ),
-        ("quit", "Quit Bloodcast", "power", "exit"),
+        ("quit", "Quit Cuebar", "power", "exit"),
     ]
     .into_iter()
     .map(|(id, title, icon, keywords)| Row {

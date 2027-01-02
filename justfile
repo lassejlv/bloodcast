@@ -51,7 +51,7 @@ build *args:
 build-release:
     cargo build --release --locked
 
-# build dist/Bloodcast.app
+# build dist/Cuebar.app
 [macos]
 app:
     ./scripts/macos/app.sh
@@ -59,7 +59,7 @@ app:
 # build and open the app
 [macos]
 run: app
-    open dist/Bloodcast.app
+    open dist/Cuebar.app
 
 # build and run the binary
 [linux]
@@ -70,25 +70,25 @@ run: bridge-install
 # force kill the app and its helpers, wherever it runs from
 [macos]
 stop:
-    pkill -9 -f "Bloodcast[.]app/Contents/MacOS/|/runtime/[0-9a-f]{64}/Bridge " || [[ $? -eq 1 ]]
+    pkill -9 -f "(Cuebar|Bloodcast)[.]app/Contents/MacOS/|/runtime/[0-9a-f]{64}/Bridge " || [[ $? -eq 1 ]]
 
 # force kill the app and its bridge
 [linux]
 stop:
-    pkill -9 -x bloodcast || [[ $? -eq 1 ]]
+    pkill -9 -x cuebar || [[ $? -eq 1 ]]
     pkill -9 -f "bridge/bridge[.]cjs" || [[ $? -eq 1 ]]
 
 # force kill the app and its bridge
 [windows]
 stop:
-    Get-Process | Where-Object { $_.ProcessName -eq 'bloodcast' } | Stop-Process -Force
+    Get-Process | Where-Object { $_.ProcessName -eq 'cuebar' } | Stop-Process -Force
     Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'bun.exe' -and $_.CommandLine -match 'bridge[\\/]bridge\.cjs' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
 # build the app and copy it to /Applications
 [macos]
 install: app
-    -osascript -e 'quit app "Bloodcast"'
-    ditto dist/Bloodcast.app /Applications/Bloodcast.app
+    -osascript -e 'quit app id "dk.bloodcast.launcher"'
+    ditto dist/Cuebar.app /Applications/Cuebar.app
 
 # release origin/main from ci, nextver picks the version and the workflow signs and publishes it
 [unix]
@@ -123,10 +123,10 @@ data: emoji places
 [unix]
 clean:
     cargo clean
-    rm -rf dist bloodcast
+    rm -rf dist cuebar
 
 # remove build output
 [windows]
 clean:
     cargo clean
-    foreach ($path in 'dist', 'bloodcast.exe') { if (Test-Path $path) { Remove-Item -Recurse -Force $path } }
+    foreach ($path in 'dist', 'cuebar.exe') { if (Test-Path $path) { Remove-Item -Recurse -Force $path } }

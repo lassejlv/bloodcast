@@ -1,4 +1,4 @@
-# Building Bloodcast
+# Building Cuebar
 
 You need [Rust](https://rustup.rs) 1.91 or newer. Extensions run on [Bun](https://bun.com) 1.5 or newer, and the Mac app needs it to build. Run everything from the repository root.
 
@@ -6,35 +6,35 @@ If you have [just](https://just.systems), run `just` to see shortcuts for everyt
 
 ## macOS
 
-Bloodcast requires an Apple silicon Mac running macOS 26 or newer. To build it, install the Xcode 27 command line tools or newer.
+Cuebar requires an Apple silicon Mac running macOS 26 or newer. To build it, install the Xcode 27 command line tools or newer.
 
 ```sh
 ./scripts/macos/app.sh
-open dist/Bloodcast.app
+open dist/Cuebar.app
 ```
 
 To install it, quit the running copy first:
 
 ```sh
-ditto dist/Bloodcast.app /Applications/Bloodcast.app
+ditto dist/Cuebar.app /Applications/Cuebar.app
 ```
 
 This build is signed locally, not notarized, and doesn't update itself.
 
-Bloodcast respects Reduce Motion and Reduce Transparency.
+Cuebar respects Reduce Motion and Reduce Transparency.
 
 To check local shortcuts against the system keyboard layouts without changing your input source, run this from the repository root on macOS.
 
 ```sh
-clang -fobjc-arc -framework Cocoa -framework Carbon tests/macos/ShortcutKeyTests.m -o /tmp/bloodcast-shortcuts
-/tmp/bloodcast-shortcuts
+clang -fobjc-arc -framework Cocoa -framework Carbon tests/macos/ShortcutKeyTests.m -o /tmp/cuebar-shortcuts
+/tmp/cuebar-shortcuts
 ```
 
 To check where the permission guide goes next to System Settings:
 
 ```sh
-clang -fobjc-arc -framework Foundation tests/macos/GuidePlacementTests.m -o /tmp/bloodcast-placement
-/tmp/bloodcast-placement
+clang -fobjc-arc -framework Foundation tests/macos/GuidePlacementTests.m -o /tmp/cuebar-placement
+/tmp/cuebar-placement
 ```
 
 ## Linux
@@ -58,13 +58,13 @@ bun install --cwd bridge --frozen-lockfile --ignore-scripts
 cargo run
 ```
 
-Reading text from images uses Windows OCR. If that isn't available, Bloodcast falls back to Tesseract on `PATH`.
+Reading text from images uses Windows OCR. If that isn't available, Cuebar falls back to Tesseract on `PATH`.
 
 The launcher fades and slides in, menus and toasts animate, and **Transparency** uses acrylic blur. Reduce Motion and turning transparency off in Windows are respected.
 
 ## Running without packaging
 
-`cargo run` finds the icons and the bridge by itself. To start `target/release/bloodcast` directly, set `BLOODCAST_ASSETS` to the repository root.
+`cargo run` finds the icons and the bridge by itself. To start `target/release/cuebar` directly, set `CUEBAR_ASSETS` to the repository root.
 
 On macOS, extensions and Apple Intelligence need two helpers next to the program:
 
@@ -98,7 +98,7 @@ Turn off **Publish** to test signing without releasing anything. The build is ke
 
 Publishing a release tagged like `v0.1.0` by hand still works and builds exactly that version. It stays a pre-release until the downloads are attached.
 
-To build a release on your own Mac, run `just release-local` with the signing environment set. It picks the version the same way. The downloads land in `dist/release`, the notes in `dist/RELEASE_NOTES.md`, and the script prints the tag to publish. Set `BLOODCAST_VERSION` to override the version.
+To build a release on your own Mac, run `just release-local` with the signing environment set. It picks the version the same way. The downloads land in `dist/release`, the notes in `dist/RELEASE_NOTES.md`, and the script prints the tag to publish. Set `CUEBAR_VERSION` to override the version.
 
 `bun compile` turns the bridge into one machine-code program, so nobody needs Bun installed on a Mac. The release attaches it as its own download, and [bridge/runtime.sh](../bridge/runtime.sh) fetches it the first time something needs it and checks its hash. The Bun version is pinned in the workflow.
 

@@ -2,10 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleExecutable</key><string>Bloodcast</string>
+  <key>CFBundleExecutable</key><string>Cuebar</string>
+  <!-- From the app's old name. Updates, permissions, preferences and the login item belong to it. -->
   <key>CFBundleIdentifier</key><string>dk.bloodcast.launcher</string>
-  <key>CFBundleName</key><string>Bloodcast</string>
-  <key>CFBundleIconFile</key><string>Bloodcast</string>
+  <key>CFBundleName</key><string>Cuebar</string>
+  <key>CFBundleIconFile</key><string>Cuebar</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>0.1.0</string>

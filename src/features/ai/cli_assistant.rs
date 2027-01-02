@@ -102,8 +102,8 @@ fn is_executable(path: &str) -> bool {
 
 pub(crate) fn cli_path(home: &str, provider: &str) -> Option<String> {
     let variable = match provider {
-        "codex" => "BLOODCAST_CODEX_PATH",
-        "claude" => "BLOODCAST_CLAUDE_PATH",
+        "codex" => "CUEBAR_CODEX_PATH",
+        "claude" => "CUEBAR_CLAUDE_PATH",
         _ => return None,
     };
     if let Some(path) = system_env(variable).filter(|path| !path.is_empty()) {

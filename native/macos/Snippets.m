@@ -1,7 +1,7 @@
 #import "Launcher.h"
 #import <os/lock.h>
 
-/** marks keystrokes bloodcast posts itself so the watcher skips them */
+/** marks keystrokes cuebar posts itself so the watcher skips them */
 const int64_t snippetMarker = 0x62636173;
 
 static CFMachPortRef tap;
@@ -130,7 +130,7 @@ static void watch(void) {
     if (tap || !AXIsProcessTrusted()) return;
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventLeftMouseDown) |
         CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventOtherMouseDown);
-    // an active tap uses the accessibility access bloodcast already has, a listen only one would need input monitoring
+    // an active tap uses the accessibility access cuebar already has, a listen only one would need input monitoring
     tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, heard, NULL);
     if (!tap) return;
     typed = [NSMutableString new];

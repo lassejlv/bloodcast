@@ -56,7 +56,7 @@ pub(crate) fn move_window(s: &mut State, action: u32) {
         4 => offer_access(
             s,
             "Allow window management?",
-            "Bloodcast needs Accessibility access to move other apps’ windows.",
+            "Cuebar needs Accessibility access to move other apps’ windows.",
         ),
         _ => toast(s, Tone::Failure, "This window couldn’t be moved or resized"),
     }

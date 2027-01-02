@@ -156,11 +156,11 @@ jobs:
           export HOME=$home
 
           status=0
-          usage=$(target/release/bloodcast --unknown 2>&1) || status=$?
+          usage=$(target/release/cuebar --unknown 2>&1) || status=$?
           echo "--unknown: $status $usage"
-          test "$status $usage" = "2 Usage: bloodcast"
+          test "$status $usage" = "2 Usage: cuebar"
 
-          found=$(printf '{"dir":"%s/work","query":"report","filter":0}' "$home" | target/release/bloodcast --search-worker)
+          found=$(printf '{"dir":"%s/work","query":"report","filter":0}' "$home" | target/release/cuebar --search-worker)
           echo "--search-worker: $found"
           grep -q quarterly-report.txt <<< "$found"
 

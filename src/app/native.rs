@@ -206,7 +206,7 @@ pub(crate) fn launch_key(spotlight: u32) -> u32 {
     native!(bc_launch_key(spotlight))
 }
 
-/// show or hide bloodcast's item in the menu bar
+/// show or hide cuebar's item in the menu bar
 ///
 /// @param on show the item when set
 #[cfg(target_os = "macos")]
@@ -222,7 +222,7 @@ pub(crate) fn recording(on: u32) {
     native!(bc_recording(on));
 }
 
-/// whether macOS lets Bloodcast control other apps right now, without a restart after a change
+/// whether macOS lets Cuebar control other apps right now, without a restart after a change
 #[cfg(target_os = "macos")]
 pub(crate) fn access() -> bool {
     native!(bc_access()) == 1
@@ -531,7 +531,7 @@ pub(crate) fn copy(text: &[u8]) -> u32 {
 }
 
 /// Kind 0 is text. Other kinds match [`copy_rich`]. Returns 1 when sent and 2 when macOS
-/// doesn't let Bloodcast paste.
+/// doesn't let Cuebar paste.
 pub(crate) fn paste(kind: u32, data: &[u8]) -> u32 {
     native!(bc_paste(kind, data.as_ptr(), data.len()))
 }

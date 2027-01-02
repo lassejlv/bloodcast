@@ -30,7 +30,7 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("bloodcast-{name}-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("cuebar-{name}-{}", std::process::id()));
         fs::create_dir_all(&path).expect("create scratch folder");
         Self(path)
     }

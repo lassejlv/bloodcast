@@ -330,7 +330,7 @@ function createViews(api, send, fail) {
   function unavailable(title, icon) {
     return (props) => h(Action, {
       title: props.title ?? title, icon: props.icon ?? `raycast://icons/${icon}`, shortcut: props.shortcut,
-      onAction: () => notify(`${props.title ?? title} isn’t available in Bloodcast.`, "failure"),
+      onAction: () => notify(`${props.title ?? title} isn’t available in Cuebar.`, "failure"),
     });
   }
   Action.CreateQuicklink = unavailable("Create Quicklink", "Link");

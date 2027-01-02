@@ -146,7 +146,7 @@ pub(crate) fn welcome(s: &mut State) {
         s.capabilities | (flag(s.settings.extensions) << 8),
         flag(s.settings.light),
         flag(s.settings.history),
-        path_in(&s.assets, "icons/bloodcast.png").as_bytes(),
+        path_in(&s.assets, "icons/cuebar.png").as_bytes(),
     );
 }
 

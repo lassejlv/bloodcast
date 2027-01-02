@@ -79,7 +79,7 @@ fn ask_ai_defaults_survive_restart_and_select_the_right_provider() {
 
 #[test]
 fn cli_questions_use_stdin_a_separate_directory_and_limited_tool_access() {
-    let env = |name: &str| (name == "BLOODCAST_CODEX_MODEL").then(|| "custom-model".to_owned());
+    let env = |name: &str| (name == "CUEBAR_CODEX_MODEL").then(|| "custom-model".to_owned());
     let mut s = state("/data", "/home");
     s.query = "--help; hello 'å'\nline two".to_owned();
     s.ask_id = 17;
@@ -150,7 +150,7 @@ fn cli_answers_support_copy_and_save_and_discard_failed_or_cancelled_output() {
 
 #[test]
 fn the_cli_models_are_independent_persistent_and_override_environment_defaults() {
-    let env = |name: &str| (name == "BLOODCAST_CODEX_MODEL").then(|| "environment-id".to_owned());
+    let env = |name: &str| (name == "CUEBAR_CODEX_MODEL").then(|| "environment-id".to_owned());
     let mut s = state("/data", "/home");
     s.query = "question".to_owned();
     s.settings =
@@ -227,7 +227,7 @@ fn the_cli_effort_levels_are_independent_persistent_and_optional() {
 
 #[test]
 fn model_menus_preserve_custom_choices_and_filter_the_local_codex_catalog() {
-    let custom = std::env::temp_dir().join(format!("bloodcast-codex-{}", std::process::id()));
+    let custom = std::env::temp_dir().join(format!("cuebar-codex-{}", std::process::id()));
     fs::create_dir_all(&custom).expect("create the catalog folder");
     let path = custom.join("models_cache.json");
     let env = |name: &str| (name == "CODEX_HOME").then(|| custom.to_string_lossy().into_owned());
