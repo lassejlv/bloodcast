@@ -326,7 +326,7 @@ uint32_t bc_open(void) {
                                toastClass, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, wc.hInstance, NULL);
     if (!ui.toast) goto fail;
     layered(ui.toast, 255);
-    ui.mark = asset(L"cuebar.png", 20);
+    ui.mark = asset(L"cuebar-small.png", 20);
     ui.arrow = asset(L"arrow-left.png", 20);
     ui.store = asset(L"store.png", 14);
     theme(FALSE);

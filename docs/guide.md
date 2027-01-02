@@ -20,7 +20,7 @@ If the shortcut is taken, Cuebar tries `Ctrl Alt Space`. Most Wayland desktops r
 
 On a Mac, turn on **Replace Spotlight** in **Settings → General** to open Cuebar with `⌘ Space`. Cuebar turns Spotlight's shortcut off for you and gives it back when you turn the option off or quit. If another app already uses `⌘ Space`, Cuebar keeps its usual shortcut.
 
-On a Mac, the drop in the menu bar opens Cuebar or its settings, checks for updates and quits it. Hide it with **Show in menu bar** in **Settings → General**.
+On a Mac, the key in the menu bar opens Cuebar or its settings, checks for updates and quits it. Hide it with **Show in menu bar** in **Settings → General**.
 
 **Settings → General** on a Mac also lets you open Cuebar at login, grant Accessibility access, choose whether updates check and install automatically, and quit Cuebar.
 
