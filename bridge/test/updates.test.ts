@@ -329,7 +329,7 @@ test("the host ends an extension's running commands for an update", { skip: Bool
   const waiting = [...commands, { name: "wait", title: "Wait", mode: "no-view" }];
   const entries = (version: string): ZipEntry[] => [
     ...release(version).slice(1), ["sample/package.json", manifest(waiting)],
-    ["sample/wait.js", command(`fs.writeFileSync(process.env.PID_FILE, String(process.pid)); await new Promise((done) => setTimeout(done, 60000));`)],
+    ["sample/wait.js", command(`fs.writeFileSync(${JSON.stringify(pid)}, String(process.pid)); await new Promise((done) => setTimeout(done, 60000));`)],
   ];
   installEarlier(extension, entries("old"));
   const archive = path.join(dir, "release.zip");
@@ -340,7 +340,7 @@ test("the host ends an extension's running commands for an update", { skip: Bool
       ? Response.json(${JSON.stringify(listing(second))})
       : new Response(Bun.file(${JSON.stringify(archive)}));`);
   const host = spawn(bridge.command, ["--preload", network, ...bridge.args(root, path.join(dir, "state"))], {
-    env: { ...process.env, PID_FILE: pid }, stdio: ["pipe", "pipe", "inherit"],
+    stdio: ["pipe", "pipe", "inherit"],
   });
   t.after(() => bridge.stop(host));
   const lines = bridge.linesOf(host);
