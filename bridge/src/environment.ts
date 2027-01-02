@@ -16,7 +16,9 @@ const allowed = new Set([
   "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "OS", "USERPROFILE", "USERNAME", "USERDOMAIN", "COMPUTERNAME",
   "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "ALLUSERSPROFILE", "PUBLIC", "PROGRAMFILES",
   "PROGRAMFILES(X86)", "PROGRAMW6432", "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432",
-  "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "PSMODULEPATH",
+  "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS",
+  // PowerShell looks through every module again when it can't find its cache, which can take longer than a command waits
+  "PSMODULEPATH", "PSMODULEANALYSISCACHEPATH",
 ]);
 
 export const commandEnvironment = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(

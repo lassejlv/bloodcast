@@ -103,26 +103,23 @@ export class Files extends Context.Service<Files, {
       }
     });
 
-    // SQLite locks the file through the system, which lets go even when a process is killed halfway. Nothing is stored in it.
-    const locks = new Map<string, Database>();
-    const openLock = (file: string) => {
-      const known = locks.get(file);
-      if (known) return known;
-      const database = new Database(file, { create: true });
-      database.run("PRAGMA busy_timeout = 5000");
-      locks.set(file, database);
-      return database;
-    };
-
     return Files.of({
+      // SQLite locks the file through the system, which lets go even when a process is killed halfway. Nothing is stored in
+      // it. It's closed every time, because Windows can't remove a folder with an open file.
       alone: (lock, step) => Effect.acquireUseRelease(
         attempt("alone", lock, () => {
-          const database = openLock(lock);
-          database.run("BEGIN IMMEDIATE");
-          return database;
+          const database = new Database(lock, { create: true });
+          try {
+            database.run("PRAGMA busy_timeout = 5000");
+            database.run("BEGIN IMMEDIATE");
+            return database;
+          } catch (error) {
+            database.close();
+            throw error;
+          }
         }),
         () => step,
-        (database) => Effect.sync(() => { database.run("ROLLBACK"); }),
+        (database) => Effect.sync(() => { database.close(); }),
       ),
       stat: (file) => attempt("stat", file, () => fs.statSync(file, { throwIfNoEntry: false })),
       lstat: (file) => attempt("lstat", file, () => fs.lstatSync(file, { throwIfNoEntry: false })),
