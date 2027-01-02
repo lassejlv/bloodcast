@@ -211,7 +211,7 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
         if (message.topic === undefined && message.working && !closing) {
           const { working: _, ...last } = { working: true, ...sent };
           page = undefined;
-          yield* goOn(session, command, worker, reply(last, { topic: "busy" }), message.style === "animated");
+          yield* goOn(session, command, worker, last, message.style === "animated");
           return undefined;
         }
         yield* reply(sent);
@@ -226,11 +226,11 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
 
   /** Lets a command that closed its own page finish its work, which ends with its process or after a while. */
   const goOn = Effect.fn("Host.goOn")(function* (
-    session: Session, command: FoundCommand, worker: Worker, farewell: Effect.Effect<void>, spinning: boolean,
+    session: Session, command: FoundCommand, worker: Worker, last: object, spinning: boolean,
   ) {
     const id = `${command.item.id}#${++gone}`;
     others.set(id, session);
-    yield* farewell;
+    yield* reply(last, { topic: "busy", id });
     yield* attend(id, command, worker, true, spinning).pipe(
       Effect.timeoutOption("5 minutes"), Effect.ensuring(Effect.suspend(() => { others.delete(id); return rest; })),
     );
@@ -307,10 +307,10 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
           const error = message.topic === undefined ? message.error : undefined;
           const text = error || message.message;
           if (byUser && (text || message.style === "hidden")) {
-            yield* reply({ topic: "notice", message: text, style: error ? "failure" : message.style });
+            yield* reply({ topic: "notice", id, message: text, style: error ? "failure" : message.style, buttons: message.buttons });
             busy = message.style === "animated";
           }
-          if (message.topic === undefined && message.done) return false;
+          if (message.topic === undefined && message.done && !message.working) return false;
         }
       }
     }
@@ -462,7 +462,7 @@ const host = Effect.fn("Host.main")(function* (lines: Stream.Stream<string>, roo
   /** Passes a step on to the command it's for. */
   const step = Effect.fnUntraced(function* (request: Step) {
     switch (request.op) {
-      case "select": case "more": case "confirm": case "auth": case "selection": case "frontmost": {
+      case "select": case "more": case "confirm": case "auth": case "selection": case "frontmost": case "toast": {
         const session = "id" in request && request.id ? others.get(request.id) : page;
         return yield* session?.worker?.send(request) ?? Effect.void;
       }

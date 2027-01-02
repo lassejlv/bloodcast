@@ -2,7 +2,10 @@
 #include <string.h>
 
 uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, size_t ml,
-                    const uint8_t *verb, size_t vl, uint32_t destructive) {
+                    const uint8_t *verb, size_t vl, const uint8_t *no, size_t nl,
+                    const uint8_t *icon, size_t il, uint32_t flags) {
+    gboolean destructive = flags & 1;
+    g_autofree char *cancel = string(no, nl);
     g_autofree char *heading = string(title, tl);
     g_autofree char *body = string(message, ml);
     g_autofree char *action = string(verb, vl);
@@ -10,17 +13,40 @@ uint32_t bc_confirm(const uint8_t *title, size_t tl, const uint8_t *message, siz
     g_clear_handle_id(&blur_check, g_source_remove);
     GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(window), GTK_DIALOG_MODAL,
         destructive ? GTK_MESSAGE_WARNING : GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s", heading);
-    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", body);
-    gtk_dialog_add_button(GTK_DIALOG(dialog), "Cancel", GTK_RESPONSE_CANCEL);
+    if (ml) gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", body);
+    GtkWidget *decline = gtk_dialog_add_button(GTK_DIALOG(dialog), cancel, GTK_RESPONSE_CANCEL);
     GtkWidget *accept = gtk_dialog_add_button(GTK_DIALOG(dialog), action, GTK_RESPONSE_ACCEPT);
     gtk_style_context_add_class(gtk_widget_get_style_context(accept),
                                 destructive ? GTK_STYLE_CLASS_DESTRUCTIVE_ACTION : "bc-primary");
     gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_CANCEL);
+    g_autoptr(JsonParser) parser = json_parser_new();
+    JsonNode *source = il && json_parser_load_from_data(parser, (const char *)icon, il, NULL) ? json_parser_get_root(parser) : NULL;
+    if (source && JSON_NODE_HOLDS_OBJECT(source)) {
+        // The system's theme draws the dialog, so a symbol takes its color and not the launcher's.
+        GdkRGBA plain;
+        gtk_style_context_get_color(gtk_widget_get_style_context(dialog), GTK_STATE_FLAG_NORMAL, &plain);
+        GtkWidget *image = picture(json_node_get_object(source), 48, 48, PICTURE_ICON, plain);
+        gtk_widget_set_valign(image, GTK_ALIGN_START);
+        gtk_widget_show(image);
+        G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+        gtk_message_dialog_set_image(GTK_MESSAGE_DIALOG(dialog), image);
+        G_GNUC_END_IGNORE_DEPRECATIONS
+    }
+    GtkWidget *quiet = NULL;
+    if (flags & 2) {
+        quiet = gtk_check_button_new_with_label("Don’t ask again");
+        gtk_widget_set_halign(quiet, GTK_ALIGN_CENTER);
+        gtk_widget_show(quiet);
+        gtk_box_pack_start(GTK_BOX(gtk_message_dialog_get_message_area(GTK_MESSAGE_DIALOG(dialog))), quiet, FALSE, FALSE, 0);
+    }
+    // Otherwise the checkbox has the keyboard, and Enter ticks it.
+    gtk_widget_grab_focus(decline);
     int response = gtk_dialog_run(GTK_DIALOG(dialog));
+    uint32_t remember = quiet && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(quiet)) ? 2 : 0;
     gtk_widget_destroy(dialog);
     if (gtk_widget_get_visible(window)) gtk_window_present(GTK_WINDOW(window));
     confirming = FALSE;
-    return response == GTK_RESPONSE_ACCEPT;
+    return (response == GTK_RESPONSE_ACCEPT) | remember;
 }
 
 static GtkWidget *command_button(const char *title, GCallback callback, gpointer data, gboolean primary) {

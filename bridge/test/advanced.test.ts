@@ -262,6 +262,6 @@ test("OAuth token storage is exposed only to the current worker, never written i
       const stored = await client.getTokens();
       if (stored.accessToken === "fixture-token" && !stored.isExpired()) await showHUD("OK");
     }`, {}, { mode: "no-view" });
-  for (let i = 0; i < 2; i++) assert.deepEqual(await worker().run(), { done: true, message: "OK" });
+  for (let i = 0; i < 2; i++) assert.deepEqual(await worker().run(), { done: true, hide: true, message: "OK" });
   assert.deepEqual(fs.readdirSync(state), []);
 });

@@ -323,18 +323,31 @@ pub(crate) fn event_loop(s: &mut State) {
         if mem::take(&mut s.view.detail_ready) {
             native::detail(s.view.detail.as_bytes());
         }
-        present_toast(s);
+        // A launcher that is about to close does so first, or the toast would go next to it.
+        if !s.hide {
+            present_toast(s);
+        }
         if let Some(question) = s.question.take() {
-            let accepted = native::confirm(
+            let cancel = if question.cancel.is_empty() {
+                "Cancel"
+            } else {
+                &question.cancel
+            };
+            let answer = native::ask(
                 question.title.as_bytes(),
                 question.message.as_bytes(),
                 question.verb.as_bytes(),
-                flag(question.destructive),
-            ) == 1;
-            s.outbox.push(format!(
-                r#"{{"op":"confirm","id":{},"accepted":{accepted}}}"#,
-                json!(question.id)
-            ));
+                cancel.as_bytes(),
+                question.icon.as_bytes(),
+                flag(question.destructive) | flag(question.remember) << 1,
+            );
+            s.outbox.push(
+                json!({
+                    "op": "confirm", "id": question.id,
+                    "accepted": answer & 1 != 0, "remember": answer & 2 != 0,
+                })
+                .to_string(),
+            );
         }
     }
 }
@@ -525,6 +538,7 @@ pub(crate) fn tidy(s: &mut State) {
 
 pub(crate) fn host_error(s: &mut State) {
     s.outbox.clear();
+    s.toast_owner = None;
     s.tasks = false;
     s.listing = false;
     s.store_busy = false;

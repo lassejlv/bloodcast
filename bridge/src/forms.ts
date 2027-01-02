@@ -1,10 +1,10 @@
-import { createElement as h, type ReactNode, useImperativeHandle, useState } from "react";
+import { createElement as h, type ReactNode, useEffect, useImperativeHandle, useState } from "react";
 import type { Markup } from "./markup.ts";
 import type { Node, Props, Value } from "./nodes.ts";
 
 /** Opens another page on top of the current one, and goes back. */
 export interface Navigation {
-  readonly push: (page: ReactNode, input?: unknown) => void;
+  readonly push: (page: ReactNode, input?: unknown, onPop?: () => unknown) => void;
   readonly pop: () => void;
 }
 export type Notify = (text: string) => void;
@@ -12,31 +12,52 @@ type Accept = (value: Value) => void;
 
 const dots = "••••••••";
 
-function field(kind: string) {
+/** What fields with `storeValue` had when their form was last submitted, by id. */
+export interface FieldMemory {
+  readonly recall: (id: string) => Value;
+  readonly keep: (values: Props) => void;
+}
+
+/** Field values as JSON, where a date would come back as text. */
+export const pack = (values: Props): Props => Object.fromEntries(Object.entries(values).map(([id, value]) =>
+  [id, value instanceof Date ? { date: value.toISOString() } : value]));
+export const unpack = (value: Value): Value => typeof value?.date === "string" ? new Date(value.date) : value;
+
+function field(kind: string, memory: FieldMemory) {
   return function Field({ ref, value, defaultValue, onChange, ...props }: Props) {
-    const [draft, setDraft] = useState<Value>(defaultValue);
+    const [stored] = useState<Value>(() => props.storeValue && kind !== "password" && value === undefined ? memory.recall(props.id) : undefined);
+    const [draft, setDraft] = useState<Value>(stored ?? defaultValue);
+    const [focused, setFocused] = useState(0);
     function commit(next: Value) {
       setDraft(next);
       onChange?.(next);
     }
-    useImperativeHandle(ref, () => ({ focus() {}, reset: () => commit(defaultValue) }));
-    return h("field", { ...props, kind, value: value === undefined ? draft : value, commit });
+    useEffect(() => { if (stored !== undefined) onChange?.(stored); }, []);
+    useImperativeHandle(ref, () => ({ focus: () => setFocused((count) => count + 1), reset: () => commit(defaultValue) }));
+    return h("field", {
+      ...props, kind, value: value === undefined ? draft : value, commit, focused,
+      // A stored choice may not be there anymore.
+      ...(stored !== undefined && draft === stored && { fallback: defaultValue }),
+    });
   };
 }
 
-export const Form = Object.assign((props: Props) => h("form", props, props.children, props.actions), {
-  TextField: field("text"), TextArea: field("area"), PasswordField: field("password"),
-  Checkbox: field("check"), FilePicker: field("files"),
-  DatePicker: Object.assign(field("date"), {
-    Type: { Date: "date", DateTime: "date_time" },
-    isFullDay: (date: Date) => !(date.getHours() || date.getMinutes() || date.getSeconds()),
-  }),
-  Dropdown: Object.assign(field("choice"), { Item: "option", Section: "group" }),
-  TagPicker: Object.assign(field("tags"), { Item: "option", Section: "group" }),
-  Description: "description", Separator: "separator",
-  LinkAccessory: "link",
-  DropdownItem: "option", DropdownSection: "group", TagPickerItem: "option",
-});
+export function createForm(memory: FieldMemory) {
+  const date = field("date", memory);
+  return Object.assign((props: Props) => h("form", props, props.children, props.actions), {
+    TextField: field("text", memory), TextArea: field("area", memory), PasswordField: field("password", memory),
+    Checkbox: field("check", memory), FilePicker: field("files", memory),
+    DatePicker: Object.assign(date, {
+      Type: { Date: "date", DateTime: "date_time" },
+      isFullDay: (date: Date) => !(date.getHours() || date.getMinutes() || date.getSeconds()),
+    }),
+    Dropdown: Object.assign(field("choice", memory), { Item: "option", Section: "group" }),
+    TagPicker: Object.assign(field("tags", memory), { Item: "option", Section: "group" }),
+    Description: "description", Separator: "separator",
+    LinkAccessory: "link",
+    DropdownItem: "option", DropdownSection: "group", TagPickerItem: "option",
+  });
+}
 
 export function SubmitForm({ title = "Submit Form", icon = "raycast://icons/Checkmark", ...props }: Props) {
   return h("action", { ...props, title, icon });
@@ -47,7 +68,10 @@ export function options(node: Pick<Node, "children">): Props[] {
   return node.children.flatMap((child) => child.type === "option" ? [child.props] : options(child));
 }
 
-function initialValue({ kind, value }: Props, choices: ReadonlyArray<Props>): Value {
+function initialValue(props: Props, choices: ReadonlyArray<Props>): Value {
+  const { kind } = props;
+  const gone = kind === "choice" && "fallback" in props && choices.length > 0 && !choices.some((choice) => choice.value === props.value);
+  const value = gone ? props.fallback : props.value;
   if (value !== undefined && value !== null) return value;
   switch (kind) {
     case "check": return false;
@@ -147,7 +171,7 @@ export function formView(root: Node, markup: Markup, revisions: Readonly<Record<
     return {
       id, kind, title, info, error, revision: revisions[id], label: props.label,
       ...(kind === "password" ? { filled: Boolean(value || keepsSaved(props)) } : { value }),
-      placeholder: props.placeholder, focus: props.autoFocus, type: props.type, min: props.min, max: props.max,
+      placeholder: props.placeholder, focus: props.autoFocus, focused: props.focused || undefined, type: props.type, min: props.min, max: props.max,
       multiple: props.allowMultipleSelection ?? true, files: props.canChooseFiles ?? true,
       folders: props.canChooseDirectories ?? false, hidden: props.showHiddenFiles ?? false,
       options: choices.length ? choices.map(({ title, value, icon }) => ({ title, value, image: markup.image(icon) })) : undefined,
@@ -181,9 +205,27 @@ export function changeField(root: Node | undefined, { id, event, value }: FieldC
 
 type AddRow = (id: string, title: string, subtitle: string, icon: string, actions: ReadonlyArray<Props>) => void;
 
+/** What a form has to remember, by field id. Passwords are never among it, because it's kept as plain text. */
+export function fieldValues(root: Node, matches: (props: Props) => unknown = () => true): Props {
+  return Object.fromEntries(root.children.flatMap((node) => {
+    const { type, props } = node;
+    if (type !== "field" || props.kind === "password" || !matches(props)) return [];
+    return [[props.id, initialValue(props, options(node))]];
+  }));
+}
+
+/** What a form does around the `onSubmit` of an extension. */
+export interface Submission {
+  /** The values are on their way to the extension, which may close the form before it returns. */
+  readonly submitting: (root: Node) => void;
+  /** The extension sent the person back to the form. */
+  readonly refused: (root: Node) => void;
+}
+
 /** Adds a row for every field and action of a form, and returns its descriptions. */
 export function formRows(
-  root: Node, actions: ReadonlyArray<Props>, add: AddRow, { push, pop, notify }: Navigation & { readonly notify: Notify },
+  root: Node, actions: ReadonlyArray<Props>, add: AddRow,
+  { push, pop, notify, submitting, refused }: Navigation & Submission & { readonly notify: Notify },
 ): string {
   const fields = root.children.filter((child) => child.type === "field");
   const values: Record<string, Value> = Object.create(null);
@@ -223,9 +265,12 @@ export function formRows(
   actions.forEach((action, index) => {
     const onAction = action.onSubmit ? async () => {
       if (problem) return notify(problem);
-      if (await action.onSubmit({ ...values }) === false) notify("Check the highlighted fields.");
+      submitting(root);
+      if (await action.onSubmit({ ...values }) !== false) return;
+      refused(root);
+      notify("Check the highlighted fields.");
     } : action.onAction;
-    add(`form-action-${index}`, action.title, "", "", [{ title: action.title, onAction }]);
+    add(`form-action-${index}`, action.title, "", "", [{ title: action.title, onAction, submenu: action.submenu }]);
   });
   return root.children.filter((child) => child.type === "description")
     .map(({ props }) => [props.title, props.text].filter(Boolean).join(": ")).join("\n\n");

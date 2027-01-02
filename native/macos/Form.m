@@ -24,6 +24,8 @@ static const CGFloat labelWidth = 190, controlWidth = 380, controlLeft = 206;
 @property NSMutableDictionary<NSString *, NSNumber *> *revisions;
 @property NSMutableDictionary<NSString *, NSTextField *> *notes;
 @property NSView *first;
+// How often each field has asked for the keyboard, as far as it got it.
+@property NSMutableDictionary<NSString *, NSNumber *> *asked;
 @end
 
 @implementation FormView
@@ -38,6 +40,7 @@ static const CGFloat labelWidth = 190, controlWidth = 380, controlLeft = 206;
         self.contentInsets = NSEdgeInsetsMake(0, 0, footerInset, 0);
         self.documentView = [FormDocument new];
         _revisions = [NSMutableDictionary new];
+        _asked = [NSMutableDictionary new];
         dissolve(self, footerInset + 8);
     }
     return self;
@@ -253,6 +256,12 @@ static NSArray *shape(NSArray<NSDictionary *> *fields) {
     return parts;
 }
 
+static NSView *inputOf(NSDictionary *field, NSView *control) {
+    NSString *type = field[@"kind"];
+    if ([type isEqual:@"area"]) return ((NSScrollView *)control).documentView;
+    return [type isEqual:@"date"] || [type isEqual:@"files"] ? control.subviews.firstObject : control;
+}
+
 - (void)build:(BOOL)fresh {
     NSMutableDictionary *kept = [NSMutableDictionary new];
     NSResponder *active = self.window.firstResponder;
@@ -310,7 +319,7 @@ static NSArray *shape(NSArray<NSDictionary *> *fields) {
             y += tall + 3;
         }
         y += 12;
-        NSView *target = [type isEqual:@"area"] ? ((NSScrollView *)control).documentView : [type isEqual:@"date"] || [type isEqual:@"files"] ? control.subviews.firstObject : control;
+        NSView *target = inputOf(field, control);
         target.accessibilityLabel = field[@"title"] ?: field[@"label"];
         if (!_first) _first = target;
         if ([field[@"focus"] boolValue]) preferred = target;
@@ -327,16 +336,34 @@ static NSArray *shape(NSArray<NSDictionary *> *fields) {
     if (editor && NSMaxRange(range) <= editor.string.length) editor.selectedRange = range;
 }
 
+// Moves the keyboard to the field that the extension asked for since the last time.
+- (void)follow {
+    for (NSDictionary *field in _fields) {
+        NSString *name = field[@"id"];
+        NSInteger count = [field[@"focused"] integerValue];
+        if (!name || count <= _asked[name].integerValue) continue;
+        _asked[name] = @(count);
+        NSView *input = inputOf(field, _controls[name]);
+        if (!input) continue;
+        [input scrollRectToVisible:input.bounds];
+        [self.window makeFirstResponder:input];
+    }
+}
+
 - (void)show:(NSArray<NSDictionary *> *)fields {
     BOOL fresh = self.hidden, same = !fresh && [shape(_fields) isEqual:shape(fields)];
-    if (fresh) [_revisions removeAllObjects];
+    if (fresh) {
+        [_revisions removeAllObjects];
+        [_asked removeAllObjects];
+    }
     _fields = fields;
     self.hidden = NO;
-    if (!same) { [self build:fresh]; return; }
-    for (NSDictionary *field in fields) {
+    if (!same) [self build:fresh];
+    else for (NSDictionary *field in fields) {
         [self fill:field];
         if ([field[@"error"] length]) _notes[field[@"id"]].stringValue = field[@"error"];
     }
+    [self follow];
 }
 @end
 

@@ -6,7 +6,7 @@ use crate::app::jobs::helper_path;
 use crate::app::native::{on_windows, path_in};
 use crate::app::navigation::navigate;
 use crate::app::state::{Page, State};
-use crate::app::toasts::plugin_toast;
+use crate::app::toasts::{adopt_toast, orphan_toast, plugin_toast};
 use crate::extensions::commands::open_page;
 use crate::extensions::protocol::{Reply, encode};
 use crate::features::ai::assistant::{default_provider, provider_name};
@@ -186,7 +186,10 @@ pub(crate) fn bar_event(s: &mut State, text: &str) {
 pub(crate) fn background_reply(s: &mut State, response: &Reply) -> bool {
     match response.topic.as_str() {
         "rest" => s.tasks = false,
-        "busy" => s.tasks = true,
+        "busy" => {
+            s.tasks = true;
+            adopt_toast(s, &response.id);
+        }
         "bar" => {
             turn_on(s, &response.id);
             if s.settings.background.contains(&response.id) {
@@ -225,6 +228,7 @@ pub(crate) fn background_reply(s: &mut State, response: &Reply) -> bool {
             if s.page != Page::Plugin {
                 navigate(s, Page::Home);
             }
+            orphan_toast(s);
             s.command = response.id.clone();
             s.plugin = response.title.clone();
             s.depth = 0;

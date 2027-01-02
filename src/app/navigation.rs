@@ -5,7 +5,7 @@ use crate::app::bindings::binding;
 use crate::app::jobs::now_ns;
 use crate::app::native::draws_pages;
 use crate::app::state::{Page, State};
-use crate::app::toasts::settle;
+use crate::app::toasts::{orphan_toast, settle};
 use crate::extensions::commands::choice_rows;
 use crate::extensions::manage::manage_rows;
 use crate::extensions::protocol::ExtensionView;
@@ -182,6 +182,7 @@ pub(crate) fn navigate(s: &mut State, page: Page) {
     if s.page == Page::Plugin {
         if !s.plugin.is_empty() {
             s.outbox.push(r#"{"op":"close"}"#.to_owned());
+            orphan_toast(s);
         }
         settle(s);
     }

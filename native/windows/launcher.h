@@ -70,6 +70,9 @@ BOOL canvas_scroll(WPARAM key);
 BOOL canvas_shortcut(const MSG *msg);
 BOOL canvas_wheel(const MSG *msg);
 
+// pictures.cpp draws a picture that the bridge described in JSON. Nothing when it has to be downloaded first.
+HICON picture_icon(const uint8_t *json, size_t len, int side);
+
 // form.cpp draws extension forms with native controls.
 // Follows the launcher's theme in buttons, menus and scroll bars that Windows draws.
 void darken(HWND control, const wchar_t *theme);
