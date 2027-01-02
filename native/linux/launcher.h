@@ -10,6 +10,8 @@
 
 enum { WIDTH = 704, HEIGHT = 470, COMPACT_HEIGHT = 50, TOAST_GAP = 12, TOAST_CHARS = 60, NOTE_LIMIT = 1048576, RICH_LIMIT = 4194304, TILE_GAP = 10, TILE_EDGE = 17 };
 
+#define LINK_COLOR (light_theme ? "#005fb8" : "#6eb2ff")
+
 // gtk.c
 extern GtkWidget *window, *entry, *hint, *search, *page_title, *back_button, *filter_button, *filter_label;
 extern GtkWidget *store_mark;

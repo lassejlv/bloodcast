@@ -106,6 +106,13 @@ GtkWidget *wrapped(const char *text, const char *class) {
     return widget;
 }
 
+static void space_lines(GtkWidget *text) {
+    PangoAttrList *spacing = pango_attr_list_new();
+    pango_attr_list_insert(spacing, pango_attr_line_height_new(1.15));
+    gtk_label_set_attributes(GTK_LABEL(text), spacing);
+    pango_attr_list_unref(spacing);
+}
+
 static GtkWidget *linked_picture(const Run *run, int width) {
     GtkWidget *image = picture(run->image, width, width, PICTURE_NATURAL, ink(1));
     if (!run->link) return image;
@@ -117,7 +124,33 @@ static GtkWidget *linked_picture(const Run *run, int width) {
     return area;
 }
 
-// Labels can't hold pictures, so a paragraph with some is a text view with the pictures and links placed in it.
+static const char *link_at(GtkWidget *view, double x, double y) {
+    int left, top;
+    GtkTextIter at;
+    gtk_text_view_window_to_buffer_coords(GTK_TEXT_VIEW(view), GTK_TEXT_WINDOW_TEXT, (int)x, (int)y, &left, &top);
+    if (!gtk_text_view_get_iter_at_location(GTK_TEXT_VIEW(view), &at, left, top)) return NULL;
+    g_autoptr(GSList) tags = gtk_text_iter_get_tags(&at);
+    for (GSList *tag = tags; tag; tag = tag->next) {
+        const char *link = g_object_get_data(tag->data, "link");
+        if (link) return link;
+    }
+    return NULL;
+}
+
+static gboolean press_text(GtkWidget *view, GdkEventButton *event, gpointer data) {
+    (void)data;
+    const char *link = event->button == GDK_BUTTON_PRIMARY ? link_at(view, event->x, event->y) : NULL;
+    return link && follow(view, link, NULL);
+}
+
+static gboolean point_text(GtkWidget *view, GdkEventMotion *event, gpointer data) {
+    (void)data;
+    g_autoptr(GdkCursor) hand = link_at(view, event->x, event->y) ? gdk_cursor_new_from_name(gtk_widget_get_display(view), "pointer") : NULL;
+    gdk_window_set_cursor(event->window, hand);
+    return FALSE;
+}
+
+// Labels can't hold pictures, so a paragraph with some is a text view with the pictures placed in it.
 static GtkWidget *illustrated(GPtrArray *runs, const Flow *flow, const char *class) {
     GtkWidget *view = gtk_text_view_new();
     gtk_text_view_set_editable(GTK_TEXT_VIEW(view), FALSE);
@@ -129,16 +162,30 @@ static GtkWidget *illustrated(GPtrArray *runs, const Flow *flow, const char *cla
     GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
     for (guint i = 0; i < runs->len; i++) {
         const Run *run = runs->pdata[i];
-        g_autofree char *text = markup(run, TRUE);
-        GtkTextIter end;
-        gtk_text_buffer_get_end_iter(buffer, &end);
-        if (!run->image && !run->link) {
-            gtk_text_buffer_insert_markup(buffer, &end, text, -1);
+        GtkTextIter from, to;
+        gtk_text_buffer_get_end_iter(buffer, &to);
+        if (run->image) {
+            gtk_text_view_add_child_at_anchor(GTK_TEXT_VIEW(view), linked_picture(run, flow->width), gtk_text_buffer_create_child_anchor(buffer, &to));
             continue;
         }
-        GtkWidget *child = run->image ? linked_picture(run, flow->width) : wrapped(text, class);
-        gtk_text_view_add_child_at_anchor(GTK_TEXT_VIEW(view), child, gtk_text_buffer_create_child_anchor(buffer, &end));
+        g_autofree char *text = markup(run, FALSE);
+        int start = gtk_text_iter_get_offset(&to);
+        gtk_text_buffer_insert_markup(buffer, &to, text, -1);
+        if (!run->link) continue;
+        GdkRGBA color;
+        gdk_rgba_parse(&color, LINK_COLOR);
+        GtkTextTag *tag = gtk_text_buffer_create_tag(buffer, NULL, "foreground-rgba", &color, "underline", PANGO_UNDERLINE_SINGLE, NULL);
+        g_object_set_data_full(G_OBJECT(tag), "link", g_strdup(run->link), g_free);
+        gtk_text_buffer_get_iter_at_offset(buffer, &from, start);
+        gtk_text_buffer_apply_tag(buffer, tag, &from, &to);
     }
+    // A text view measures its height for the width it had last, which is none at first.
+    GtkRequisition size;
+    gtk_widget_show_all(view);
+    gtk_widget_get_preferred_size(view, &size, NULL);
+    gtk_widget_size_allocate(view, &(GtkAllocation){0, 0, flow->width, MAX(1, size.height)});
+    g_signal_connect(view, "button-press-event", G_CALLBACK(press_text), NULL);
+    g_signal_connect(view, "motion-notify-event", G_CALLBACK(point_text), NULL);
     return view;
 }
 
@@ -163,10 +210,7 @@ static void paragraph(GPtrArray *runs, const Flow *flow, const char *class, int 
         widget = wrapped(text->str, class);
         gtk_label_set_xalign(GTK_LABEL(widget), (float)flow->align);
         gtk_label_set_justify(GTK_LABEL(widget), flow->align == 1 ? GTK_JUSTIFY_RIGHT : flow->align ? GTK_JUSTIFY_CENTER : GTK_JUSTIFY_LEFT);
-        PangoAttrList *spacing = pango_attr_list_new();
-        pango_attr_list_insert(spacing, pango_attr_line_height_new(1.15));
-        gtk_label_set_attributes(GTK_LABEL(widget), spacing);
-        pango_attr_list_unref(spacing);
+        space_lines(widget);
     }
     gtk_widget_set_margin_bottom(widget, gap);
     pack(flow->box, widget, FALSE);
@@ -202,7 +246,10 @@ static void list_node(Flow flow, JsonArray *node) {
         if (!item) continue;
         JsonNode *checked = member(object_at(item, 1), "checked");
         g_autofree char *mark = checked ? g_strdup(json_node_get_boolean(checked) ? "☑" : "☐") : ordered ? g_strdup_printf("%d.", number++) : g_strdup("•");
-        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4), *sign = label(mark, "quiet");
+        GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4), *sign = gtk_label_new(mark);
+        gtk_style_context_add_class(gtk_widget_get_style_context(sign), "quiet");
+        gtk_label_set_xalign(GTK_LABEL(sign), 0);
+        space_lines(sign);
         gtk_widget_set_size_request(sign, 18, -1);
         gtk_widget_set_valign(sign, GTK_ALIGN_START);
         pack(row, sign, FALSE);

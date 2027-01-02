@@ -148,9 +148,10 @@ void theme(gboolean light) {
                                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
     g_autofree char *rules = g_strconcat(light ? "@define-color surface white; @define-color ink #171717;"
-                                                "@define-color selected alpha(@ink,0.07); @define-color link #005fb8;"
+                                                "@define-color selected alpha(@ink,0.07);"
                                               : "@define-color surface #1c1c1c; @define-color ink #fafafa;"
-                                                "@define-color selected alpha(@ink,0.12); @define-color link #6eb2ff;", css, NULL);
+                                                "@define-color selected alpha(@ink,0.12);",
+                                        "@define-color link ", LINK_COLOR, ";", css, NULL);
     gtk_css_provider_load_from_data(style, rules, -1, NULL);
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", !light, NULL);
     GtkWidget *arrow = glyph("chevron-left.png", 18, light);
