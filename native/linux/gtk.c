@@ -1,7 +1,7 @@
 #include "launcher.h"
 #include <string.h>
 
-GtkWidget *window, *entry, *hint, *back_button, *filter_button, *filter_label;
+GtkWidget *window, *entry, *hint, *search, *page_title, *back_button, *filter_button, *filter_label;
 GtkWidget *store_mark;
 GtkWidget *list, *results, *detail, *reader, *status_label, *primary, *action_label, *actions, *menu;
 GtkWidget *content, *footer, *preview_box, *preview_title, *preview_meta, *thumbnail;
@@ -97,6 +97,19 @@ static const char css[] =
     "#launcher .name { font-weight:500; }"
     "#launcher .muted, #launcher .meta, #launcher .heading { color:alpha(@ink,0.62); font-size:12px; }"
     "#launcher .heading { margin:0 8px; min-height:28px; font-weight:500; }"
+    "#launcher .page-title { font-size:15px; font-weight:500; }"
+    "#launcher .quiet, #launcher .quiet text { color:alpha(@ink,0.62); }"
+    "#launcher .h1 { font-size:21px; font-weight:600; }"
+    "#launcher .h2 { font-size:17px; font-weight:600; }"
+    "#launcher .h3 { font-size:15px; font-weight:600; }"
+    "#launcher .h4 { font-weight:600; }"
+    "#launcher .fact { font-size:12.5px; }"
+    "#launcher .code { font-family:monospace; font-size:12px; padding:8px 10px; border-radius:8px; background:alpha(@ink,0.06); }"
+    "#launcher .bar { min-width:3px; border-radius:1.5px; background:alpha(@ink,0.16); }"
+    "#launcher .table { border:solid alpha(@ink,0.14); border-width:1px 0 0 1px; }"
+    "#launcher .cell { border:solid alpha(@ink,0.14); border-width:0 1px 1px 0; padding:5px 7px; }"
+    "#launcher separator { background:alpha(@ink,0.12); min-width:1px; min-height:1px; }"
+    "#launcher label link { color:@link; }"
     "#launcher .icon { min-width:24px; min-height:24px; border-radius:6px; }";
 
 char *asset(const char *folder, const char *file) {
@@ -135,9 +148,9 @@ void theme(gboolean light) {
                                                   GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
     g_autofree char *rules = g_strconcat(light ? "@define-color surface white; @define-color ink #171717;"
-                                                "@define-color selected alpha(@ink,0.07);"
+                                                "@define-color selected alpha(@ink,0.07); @define-color link #005fb8;"
                                               : "@define-color surface #1c1c1c; @define-color ink #fafafa;"
-                                                "@define-color selected alpha(@ink,0.12);", css, NULL);
+                                                "@define-color selected alpha(@ink,0.12); @define-color link #6eb2ff;", css, NULL);
     gtk_css_provider_load_from_data(style, rules, -1, NULL);
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", !light, NULL);
     GtkWidget *arrow = glyph("chevron-left.png", 18, light);
@@ -164,7 +177,7 @@ static gboolean key_press(GtkWidget *widget, GdkEventKey *event, gpointer data) 
     (void)widget;
     (void)data;
     gboolean ctrl = (event->state & GDK_CONTROL_MASK) != 0;
-    if (extension_shortcut(event)) return TRUE;
+    if (extension_shortcut(event) || extension_scroll(event)) return TRUE;
     if (ctrl) {
         uint32_t command = 0;
         switch (gdk_keyval_to_lower(event->keyval)) {
@@ -237,6 +250,11 @@ void pack(GtkWidget *box, GtkWidget *child, gboolean expand) {
     gtk_box_pack_start(GTK_BOX(box), child, expand, TRUE, 0);
 }
 
+void remove_child(GtkWidget *child, gpointer data) {
+    (void)data;
+    gtk_widget_destroy(child);
+}
+
 void clicked(GtkWidget *widget, gpointer code) {
     (void)widget;
     enqueue(GPOINTER_TO_UINT(code));
@@ -272,7 +290,7 @@ GtkWidget *scroller(GtkWidget *child) {
 
 uint32_t bc_open(void) {
     if (!gtk_init_check(NULL, NULL)) return 0;
-    g_object_set(gtk_settings_get_default(), "gtk-enable-animations", FALSE, NULL);
+    g_object_set(gtk_settings_get_default(), "gtk-enable-animations", FALSE, "gtk-label-select-on-focus", FALSE, NULL);
     window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(window, "launcher");
     gtk_window_set_title(GTK_WINDOW(window), "Cuebar");
@@ -311,12 +329,14 @@ uint32_t bc_open(void) {
     gtk_entry_set_has_frame(GTK_ENTRY(entry), FALSE);
     g_signal_connect(entry, "changed", G_CALLBACK(changed), NULL);
     g_signal_connect(entry, "preedit-changed", G_CALLBACK(preedit), NULL);
-    GtkWidget *search = gtk_overlay_new();
+    search = gtk_overlay_new();
     hint = label("", "hint");
     gtk_container_add(GTK_CONTAINER(search), entry);
     gtk_overlay_add_overlay(GTK_OVERLAY(search), hint);
     gtk_overlay_set_overlay_pass_through(GTK_OVERLAY(search), hint, TRUE);
     pack(header, search, TRUE);
+    page_title = label("", "page-title");
+    pack(header, page_title, TRUE);
     filter_label = label("", "category");
     filter_button = button(filter_label, "Tab", 33);
     gtk_style_context_add_class(gtk_widget_get_style_context(filter_button), "filter");
@@ -374,6 +394,9 @@ uint32_t bc_open(void) {
     preview_meta = label("", "meta");
     gtk_widget_set_name(preview_meta, "preview-meta");
     pack(preview_box, preview_meta, FALSE);
+    build_detail();
+    pack(content, pane, TRUE);
+    pack(content, empty, TRUE);
 
     footer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_set_name(footer, "footer");
@@ -408,6 +431,9 @@ uint32_t bc_open(void) {
     gtk_widget_hide(grid_scroll);
     gtk_widget_hide(thumbnail);
     gtk_widget_hide(preview_box);
+    gtk_widget_hide(pane);
+    gtk_widget_hide(empty);
+    gtk_widget_hide(page_title);
     gtk_widget_hide(back_button);
     gtk_widget_hide(filter_button);
     gtk_widget_hide(primary);

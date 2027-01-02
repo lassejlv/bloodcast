@@ -11,7 +11,7 @@
 enum { WIDTH = 704, HEIGHT = 470, COMPACT_HEIGHT = 50, TOAST_GAP = 12, TOAST_CHARS = 60, NOTE_LIMIT = 1048576, RICH_LIMIT = 4194304, TILE_GAP = 10, TILE_EDGE = 17 };
 
 // gtk.c
-extern GtkWidget *window, *entry, *hint, *back_button, *filter_button, *filter_label;
+extern GtkWidget *window, *entry, *hint, *search, *page_title, *back_button, *filter_button, *filter_label;
 extern GtkWidget *store_mark;
 extern GtkWidget *list, *results, *detail, *reader, *status_label, *primary, *action_label, *actions, *menu;
 extern GtkWidget *content, *footer, *preview_box, *preview_title, *preview_meta, *thumbnail;
@@ -28,6 +28,7 @@ char *asset(const char *folder, const char *file);
 GtkWidget *label(const char *text, const char *name);
 void pack(GtkWidget *box, GtkWidget *child, gboolean expand);
 void clicked(GtkWidget *widget, gpointer code);
+void remove_child(GtkWidget *child, gpointer data);
 GtkWidget *scroller(GtkWidget *child);
 
 #ifdef GDK_WINDOWING_X11
@@ -71,8 +72,8 @@ unsigned int array_size(JsonArray *array);
 JsonObject *object_at(JsonArray *array, unsigned int index);
 
 // pictures.c
-// A symbol, an emoji or a picture on its own, or one on a tile, which a cover fills.
-typedef enum { PICTURE_ICON, PICTURE_TILE, PICTURE_COVER } PictureStyle;
+// A symbol, an emoji or a picture on its own, one on a tile, which a cover fills, or one in a text at its own size.
+typedef enum { PICTURE_ICON, PICTURE_TILE, PICTURE_COVER, PICTURE_NATURAL } PictureStyle;
 GdkRGBA ink(double alpha);
 gboolean named_color(const char *name, GdkRGBA *out);
 gboolean view_color(JsonNode *value, GdkRGBA *out);
@@ -84,6 +85,22 @@ gboolean extension_row(GtkWidget *row, uint32_t index);
 gboolean extension_tile(GtkWidget *row, uint32_t index, unsigned int columns);
 GtkWidget *menu_item(const char *title, uint32_t index, gboolean filter);
 gboolean extension_shortcut(GdkEventKey *event);
+gboolean extension_page(gboolean waiting);
+gboolean extension_scroll(const GdkEventKey *event);
+void color_label(GtkWidget *widget, const GdkRGBA *color);
+GtkWidget *chip(JsonObject *tag);
+
+// markdown.c
+GtkWidget *wrapped(const char *markup, const char *class);
+GtkWidget *markdown(JsonArray *nodes, int width);
+
+// detail.c
+extern GtkWidget *pane, *empty;
+void build_detail(void);
+void show_detail(JsonObject *detail, int width);
+void clear_detail(void);
+void show_empty(JsonObject *about);
+gboolean scroll_detail(const GdkEventKey *event);
 
 // toast.c
 extern GtkWidget *toast;

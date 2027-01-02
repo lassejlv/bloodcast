@@ -31,7 +31,7 @@ static JsonArray *page_actions(void) {
     return array_member(item ? item : view, "actions");
 }
 
-static void color_label(GtkWidget *widget, const GdkRGBA *color) {
+void color_label(GtkWidget *widget, const GdkRGBA *color) {
     PangoAttrList *attributes = pango_attr_list_new();
     pango_attr_list_insert(attributes, pango_attr_foreground_new((guint16)(color->red * 65535), (guint16)(color->green * 65535), (guint16)(color->blue * 65535)));
     pango_attr_list_insert(attributes, pango_attr_foreground_alpha_new((guint16)(color->alpha * 65535)));
@@ -39,16 +39,15 @@ static void color_label(GtkWidget *widget, const GdkRGBA *color) {
     pango_attr_list_unref(attributes);
 }
 
-static gboolean draw_chip(GtkWidget *chip, cairo_t *cr, gpointer data) {
+static gboolean draw_tag(GtkWidget *chip, cairo_t *cr, gpointer data) {
     fill_rounded(cr, 0, 0, gtk_widget_get_allocated_width(chip), gtk_widget_get_allocated_height(chip), 6, data);
     return FALSE;
 }
 
 // A tag, or plain text, with an icon in front of it.
-static GtkWidget *accessory(JsonObject *entry) {
+static GtkWidget *accessory(JsonObject *entry, gboolean tag) {
     const char *text = text_member(entry, "text"), *tooltip = text_member(entry, "tooltip");
     JsonObject *image = object_member(entry, "image");
-    gboolean tag = flag_member(entry, "tag");
     GdkRGBA color = ink(0.62);
     gboolean colored = view_color(member(entry, "color"), &color);
     GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
@@ -66,11 +65,13 @@ static GtkWidget *accessory(JsonObject *entry) {
         fill->alpha *= colored ? 0.16 : 0.08;
         gtk_widget_set_size_request(box, -1, 20);
         gtk_style_context_add_class(gtk_widget_get_style_context(box), "chip");
-        g_signal_connect_data(box, "draw", G_CALLBACK(draw_chip), fill, (GClosureNotify)(void (*)(void))g_free, 0);
+        g_signal_connect_data(box, "draw", G_CALLBACK(draw_tag), fill, (GClosureNotify)(void (*)(void))g_free, 0);
     }
     if (*tooltip) gtk_widget_set_tooltip_text(box, tooltip);
     return box;
 }
+
+GtkWidget *chip(JsonObject *tag) { return accessory(tag, TRUE); }
 
 gboolean extension_row(GtkWidget *row, uint32_t index) {
     JsonObject *item = view_is("list") ? object_at(items(), index) : NULL;
@@ -86,7 +87,10 @@ gboolean extension_row(GtkWidget *row, uint32_t index) {
     pack(box, title, FALSE);
     if (*subtitle) pack(box, label(subtitle, "muted"), FALSE);
     GtkWidget *trailing = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    for (unsigned int i = 0; i < array_size(accessories); i++) pack(trailing, accessory(object_at(accessories, i)), FALSE);
+    for (unsigned int i = 0; i < array_size(accessories); i++) {
+        JsonObject *entry = object_at(accessories, i);
+        pack(trailing, accessory(entry, flag_member(entry, "tag")), FALSE);
+    }
     gtk_box_pack_end(GTK_BOX(box), trailing, FALSE, FALSE, 0);
     return TRUE;
 }
@@ -234,3 +238,23 @@ GtkWidget *menu_item(const char *title, uint32_t index, gboolean filter) {
     pack(box, name, TRUE);
     return item;
 }
+
+// Shows the page in place of the plain one and returns whether it did. Lists and grids with rows are drawn by page.c.
+gboolean extension_page(gboolean waiting) {
+    gboolean detail = !waiting && view_is("detail"), rows = view_is("list") || view_is("grid");
+    gboolean blank = !waiting && rows && !array_size(items()) && !flag_member(view, "loading");
+    if (detail) show_detail(object_member(view, "detail"), WIDTH);
+    else clear_detail();
+    if (blank) show_empty(object_member(view, "empty"));
+    gtk_widget_set_visible(pane, detail);
+    gtk_widget_set_visible(empty, blank);
+    // A page of text has nothing to search, so its title stands where the search field is.
+    gboolean titled = gtk_widget_get_visible(page_title);
+    gtk_label_set_text(GTK_LABEL(page_title), detail ? gtk_label_get_text(GTK_LABEL(status_label)) : "");
+    gtk_widget_set_visible(page_title, detail);
+    gtk_widget_set_visible(search, !detail);
+    if (titled && !detail) gtk_entry_grab_focus_without_selecting(GTK_ENTRY(entry));
+    return detail || blank;
+}
+
+gboolean extension_scroll(const GdkEventKey *event) { return view_is("detail") && gtk_widget_get_visible(pane) && scroll_detail(event); }
