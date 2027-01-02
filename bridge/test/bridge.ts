@@ -22,13 +22,16 @@ export function linesOf(child: ChildProcess): AsyncIterator<string, undefined> {
   return createInterface({ input: child.stdout })[Symbol.asyncIterator]();
 }
 
+export async function stop(child: ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const stopped = once(child, "exit");
+  child.kill();
+  await stopped;
+}
+
 // Windows can't remove a folder that a stopping process still uses.
 export async function clean(dir: string, child?: ChildProcess) {
-  if (child && child.exitCode === null && child.signalCode === null) {
-    const stopped = once(child, "exit");
-    child.kill();
-    await stopped;
-  }
+  if (child) await stop(child);
   for (let left = 100; ; left--) {
     try {
       return fs.rmSync(dir, { recursive: true, force: true });

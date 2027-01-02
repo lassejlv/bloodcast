@@ -179,7 +179,11 @@ Cuebar looks on `PATH` and in common installation folders. On Windows, use nativ
 
 You choose whether to use Raycast extensions the first time you open Cuebar, and you can change it in Settings. With them off, the Store and extension commands are hidden. On a Mac, the first use downloads the part that runs them, about 20 MB, into `~/.cuebar/runtime`. Turning extensions off removes that download, unless your clipboard history is encrypted, because that needs it too.
 
-Open **Store** to search Raycast's catalog. Return shows the details, and Return again installs after you confirm. `⌘K` has the source, the original listing and uninstall. Uninstalling keeps the extension's settings, and Cuebar won't remove a copy you've changed.
+Open **Store** to search Raycast's catalog. Return shows the details, and Return again installs after you confirm. `⌘K` has the source, the original listing and uninstall. Uninstalling keeps the extension's settings, and the Store won't remove a copy that has changed.
+
+When an extension you installed has a newer release, the Store and **Manage Extensions** say **Update Available**. Choose `⌘K` → **Update Extension**. Nothing updates by itself, because an update is new code from someone else. Your settings, sign-ins, storage and shortcuts stay, and if the update fails you keep the version you had. Files an extension saved in its own folder are replaced, as in Raycast. To find updates, Cuebar asks Raycast about each installed extension when you open one of these pages, at most once an hour.
+
+**Reinstall Needed** means the extension's code isn't what you installed, so Cuebar won't run it. **Reinstall Extension** downloads it again.
 
 Your search text goes to Raycast. If their catalog is down, you can still use what you've installed and the 20 [bundled extensions](../bridge/STORE.md).
 

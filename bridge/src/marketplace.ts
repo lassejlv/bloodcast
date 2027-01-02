@@ -6,8 +6,9 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { Files } from "./files.ts";
+import { runsHere } from "./manifest.ts";
 import { Network, NetworkError, readBody } from "./network.ts";
-import { type InstalledRelease, Listing, Releases } from "./releases.ts";
+import { type InstalledRelease, Listing, ReleaseError, Releases, publisher, revision } from "./releases.ts";
 
 const endpoint = "https://backend.raycast.com/api/v1";
 const pageSize = 40;
@@ -17,7 +18,8 @@ const slug = (value: unknown): value is string => typeof value === "string" && /
 const asset = (value: unknown) => typeof value === "string" && /^https:\/\/files\.raycast\.com\/[\w.-]+$/.test(value) ? value : "";
 
 const Results = Schema.fromJsonString(Schema.Struct({ data: Schema.Array(Schema.Unknown) }));
-const ListedCommand = Schema.Struct({ mode: Schema.Literals(["view", "no-view"]), title: Schema.Unknown });
+const Found = Schema.fromJsonString(Listing);
+const ListedCommand = Schema.Struct({ mode: Schema.Unknown, title: Schema.Unknown });
 const readListing = Schema.decodeUnknownOption(Listing);
 
 /** An extension as the Store page shows it. Nothing for one that can't be shown. */
@@ -25,7 +27,7 @@ export function listing(entry: Listing) {
   if (!slug(entry.name) || entry.access !== "public" || entry.status !== "active" || entry.kill_listed_at) return undefined;
   const handle = entry.owner?.handle || entry.author?.handle;
   if (!slug(handle) || !entry.title || !entry.commands) return undefined;
-  const commands = entry.commands.filter(Schema.is(ListedCommand))
+  const commands = entry.commands.filter(Schema.is(ListedCommand)).filter(({ mode }) => runsHere(mode))
     .map((command) => text(command.title, 120)).filter(Boolean).slice(0, 150);
   const source = /^[0-9a-f]{40}$/.test(entry.commit_sha ?? "")
     ? `https://github.com/raycast/extensions/tree/${entry.commit_sha}/extensions/${entry.name}` : "";
@@ -103,7 +105,7 @@ export interface SearchRequest {
 }
 
 export interface ChangeRequest {
-  readonly op: "remote-install" | "remote-uninstall";
+  readonly op: "remote-install" | "remote-update" | "remote-uninstall";
   readonly id: string;
   readonly owner?: string | undefined;
 }
@@ -111,6 +113,8 @@ export interface ChangeRequest {
 /** Raycast's online Store. Only the newest search can answer, and starting or stopping one drops what it still loads. */
 export const marketplace = Effect.fn("Marketplace.make")(function* (
   root: string, state: string, reply: (response: object) => Effect.Effect<void>,
+  /** Ends the running commands of an extension. */
+  quit: (id: string) => Effect.Effect<void>,
 ) {
   const files = yield* Files;
   const network = yield* Network;
@@ -202,27 +206,63 @@ export const marketplace = Effect.fn("Marketplace.make")(function* (
     ));
   });
 
+  /** What Raycast lists now for an installed extension. Nothing when its publisher no longer offers it. */
+  const offered = Effect.fn("Marketplace.offered")(function* ({ id, storeUrl }: InstalledRelease) {
+    const owner = publisher(storeUrl);
+    if (!owner?.endsWith(`/${id}`)) return undefined;
+    const response = yield* network.request(`${endpoint}/extensions/${owner}`, { redirect: "error" });
+    if (response.status === 404) return undefined;
+    if (!response.ok) return yield* new NetworkError({ reason: "status" });
+    const entry = yield* Schema.decodeUnknownEffect(Found)((yield* readBody(response, 6 * 1024 * 1024)).toString());
+    return entry.name === id && publisher(entry.store_url) === owner && listing(entry)?.available ? entry : undefined;
+  }, Effect.scoped, Effect.timeout("7500 millis"));
+
+  /** Names the installed extensions that Raycast has another release of, and the ones whose code has changed. */
+  const updates = Effect.gen(function* () {
+    let error: string | undefined;
+    const found = yield* Effect.forEach(yield* releases.installed(root), Effect.fnUntraced(function* (item) {
+      const entry = yield* offered(item).pipe(Effect.catch(() => Effect.sync(() => {
+        error = "Couldn’t check for updates.";
+        return undefined;
+      })));
+      const release = revision(entry?.source_url);
+      return entry && (item.changed || (release && release !== revision(item.source))) ? [{ id: item.id, changed: item.changed }] : [];
+    }), { concurrency: 4 });
+    yield* reply({ topic: "updates", items: found.flat(), error });
+  });
+
   const change = Effect.fn("Marketplace.change")(function* ({ op, id, owner }: ChangeRequest) {
     if (changing) return;
     changing = true;
-    yield* Effect.gen(function* () {
-      const entry = listings.get(id);
-      if (op === "remote-install" && (!entry || listing(entry)?.storeUrl !== owner)) {
-        return yield* reply({ topic: "release", id, error: "Listing expired. Reopen Store and search again.", installed: false });
+    const work = Effect.gen(function* () {
+      if (op === "remote-uninstall") return yield* releases.uninstall(root, id);
+      if (op === "remote-install") {
+        const entry = listings.get(id);
+        if (!entry || listing(entry)?.storeUrl !== owner) {
+          return yield* new ReleaseError({ message: "Listing expired. Reopen Store and search again." });
+        }
+        return yield* releases.install(root, entry);
       }
-      const result = yield* (op === "remote-install" && entry ? releases.install(root, entry) : releases.uninstall(root, id)).pipe(
-        Effect.catchTag("ReleaseError", ({ message }) => Effect.succeed({ error: message })),
-      );
-      local = undefined;
-      yield* reply({ ...result, topic: "release", id, installed: op === "remote-install" && !("error" in result) });
-    }).pipe(
+      const item = (yield* releases.installed(root)).find((installed) => installed.id === id);
+      const entry = item && (yield* offered(item).pipe(
+        Effect.mapError(() => new ReleaseError({ message: "Couldn’t reach Raycast. Check your connection and try again." })),
+      ));
+      if (!entry) return yield* new ReleaseError({ message: "Raycast no longer offers this extension." });
+      return yield* releases.update(root, entry, quit(id));
+    });
+    yield* work.pipe(
+      Effect.catchTag("ReleaseError", ({ message }) => Effect.succeed({ error: message })),
+      Effect.flatMap((result) => {
+        local = undefined;
+        return reply({ ...result, topic: "release", id, installed: op === "remote-update" || (op === "remote-install" && !("error" in result)) });
+      }),
       Effect.catchDefect(() => reply({ topic: "release", id, error: "Couldn’t change this extension. Check your connection and retry." })),
       Effect.ensuring(Effect.sync(() => { changing = false; })),
     );
   });
 
   return {
-    stop, search, change,
+    stop, search, change, updates,
     /** Takes over what is installed now, so the next search doesn't have to read it again. */
     sync: (items: ReadonlyArray<InstalledRelease>) => Effect.sync(() => remember(items)),
     /** Loads the pictures of rows that scrolled into view. */

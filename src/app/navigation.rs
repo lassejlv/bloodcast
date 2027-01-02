@@ -8,7 +8,7 @@ use crate::app::toasts::settle;
 use crate::extensions::commands::choice_rows;
 use crate::extensions::manage::manage_rows;
 use crate::extensions::protocol::ExtensionView;
-use crate::extensions::store::{query_market, store_rows};
+use crate::extensions::store::{check_updates, query_market, store_rows};
 use crate::features::ai::assistant::{ask_rows, cancel_ask};
 use crate::features::answers::questions::answer;
 use crate::features::desktop::switcher::switcher_rows;
@@ -197,6 +197,9 @@ pub(crate) fn navigate(s: &mut State, page: Page) {
     s.field = 0;
     s.fields.clear();
     s.status.clear();
+    if matches!(page, Page::Store | Page::Extensions) {
+        check_updates(s);
+    }
     refresh(s);
 }
 
