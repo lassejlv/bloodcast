@@ -69,7 +69,8 @@ uint32_t bc_bind(uint32_t slot, uint32_t mods, uint32_t key) {
         ui.bindings[i].id = 0;
         return 1;
     }
-    if (!mods || mods > 15 || !((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9'))) return 0;
+    // VK_SPACE is ' ', like letters and digits are their own virtual keys
+    if (!mods || mods > 15 || !((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9') || key == VK_SPACE)) return 0;
     if (old && ui.bindings[i].mods == mods && ui.bindings[i].key == key) return 1;
     UINT flags = MOD_NOREPEAT | (mods & 1 ? MOD_CONTROL : 0) | (mods & 2 ? MOD_ALT : 0) |
                  (mods & 4 ? MOD_SHIFT : 0) | (mods & 8 ? MOD_WIN : 0);

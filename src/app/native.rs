@@ -18,6 +18,16 @@ mod ffi {
         #[cfg(target_os = "macos")]
         pub(super) fn bc_recording(on: u32);
         #[cfg(target_os = "macos")]
+        pub(super) fn bc_emoji_settings(
+            tone: u32,
+            frequent: u32,
+            hotkey: *const u8,
+            hotkey_len: usize,
+            note: *const u8,
+            note_len: usize,
+            failed: u32,
+        );
+        #[cfg(target_os = "macos")]
         pub(super) fn bc_access() -> u32;
         #[cfg(target_os = "macos")]
         pub(super) fn bc_ask_access();
@@ -220,6 +230,26 @@ pub(crate) fn menu_bar(on: u32) {
 #[cfg(target_os = "macos")]
 pub(crate) fn recording(on: u32) {
     native!(bc_recording(on));
+}
+
+/// give the emoji page in settings its values
+///
+/// @param tone skin tone index
+/// @param frequent how many frequently used emoji are remembered
+/// @param hotkey shortcut that opens the picker, or empty
+/// @param note about the last change, or empty
+/// @param failed 1 when the note says why the change didn't apply
+#[cfg(target_os = "macos")]
+pub(crate) fn emoji_settings(tone: u32, frequent: u32, hotkey: &[u8], note: &[u8], failed: u32) {
+    native!(bc_emoji_settings(
+        tone,
+        frequent,
+        hotkey.as_ptr(),
+        hotkey.len(),
+        note.as_ptr(),
+        note.len(),
+        failed,
+    ));
 }
 
 /// whether macOS lets Cuebar control other apps right now, without a restart after a change

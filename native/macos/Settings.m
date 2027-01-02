@@ -2,10 +2,135 @@
 #import "ShortcutKey.h"
 #import <ServiceManagement/ServiceManagement.h>
 
-typedef NS_ENUM(NSInteger, SettingsPage) { General, Appearance, Clipboard, Extensions, AskAI };
+typedef NS_ENUM(NSInteger, SettingsPage) { General, Appearance, Clipboard, Emoji, Extensions, AskAI };
 typedef NS_ENUM(NSInteger, LauncherDestination) {
-    Hotkeys = 1, ClipboardHistory, EncryptedHistory, Store, ManageExtensions, Welcome, AskQuestion
+    Hotkeys = 1, ClipboardHistory, EncryptedHistory, Store, ManageExtensions, Welcome, AskQuestion, EmojiPicker
 };
+
+// the emoji page's values, as the app last sent them
+static uint32_t emojiTone, emojiFrequent;
+static BOOL emojiFailed;
+static NSString *emojiHotkey = @"", *emojiNote = @"";
+
+// modifiers the way macOS menus show them, in their usual order
+static NSString *modifierSymbols(NSEventModifierFlags held) {
+    return [NSString stringWithFormat:@"%@%@%@%@", held & NSEventModifierFlagControl ? @"⌃" : @"",
+            held & NSEventModifierFlagOption ? @"⌥" : @"", held & NSEventModifierFlagShift ? @"⇧" : @"",
+            held & NSEventModifierFlagCommand ? @"⌘" : @""];
+}
+
+// a saved shortcut like Ctrl+Cmd+Space the way macOS menus show it, ⌃⌘ Space
+static NSString *shortcutSymbols(NSString *shortcut) {
+    NSString *key = shortcut, *modifiers = @"";
+    NSRange last = [shortcut rangeOfString:@"+" options:NSBackwardsSearch];
+    if ([shortcut hasSuffix:@"++"]) {
+        key = @"+";
+        modifiers = [shortcut substringToIndex:shortcut.length - 2];
+    } else if (last.location != NSNotFound) {
+        key = [shortcut substringFromIndex:NSMaxRange(last)];
+        modifiers = [shortcut substringToIndex:last.location];
+    }
+    NSDictionary *symbols = @{@"Ctrl": @"⌃", @"Option": @"⌥", @"Alt": @"⌥", @"Shift": @"⇧", @"Cmd": @"⌘"};
+    NSMutableString *text = [NSMutableString new];
+    for (NSString *part in [modifiers componentsSeparatedByString:@"+"]) [text appendString:symbols[part] ?: @""];
+    NSDictionary *arrows = @{@"Left": @"←", @"Right": @"→", @"Up": @"↑", @"Down": @"↓"};
+    key = arrows[key.capitalizedString] ?: key;
+    if (key.length > 1) [text appendString:@" "];
+    [text appendString:key];
+    return text;
+}
+
+// records a shortcut from the keys pressed while it has focus
+@interface ShortcutRecorder : NSButton
+@property(nonatomic) BOOL recording;
+@property(nonatomic, copy) NSString *shortcut;
+@property(copy) void (^recorded)(NSString *shortcut);
+- (void)record:(NSEvent *)event;
+- (void)taken;
+@end
+
+@implementation ShortcutRecorder
+
++ (instancetype)recorder {
+    ShortcutRecorder *recorder = [self buttonWithTitle:@"" target:nil action:@selector(toggle:)];
+    recorder.target = recorder;
+    return recorder;
+}
+
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)canBecomeKeyView { return YES; }
+
+- (void)show:(NSString *)title {
+    self.title = title;
+    self.accessibilityValue = title;
+}
+
+- (void)setShortcut:(NSString *)shortcut {
+    _shortcut = [shortcut copy];
+    if (!_recording) [self show:_shortcut.length ? shortcutSymbols(_shortcut) : @"Record Shortcut"];
+}
+
+- (void)setRecording:(BOOL)recording {
+    _recording = recording;
+    self.bezelColor = recording ? NSColor.controlAccentColor : nil;
+    [self show:recording ? @"Press a Shortcut…" : _shortcut.length ? shortcutSymbols(_shortcut) : @"Record Shortcut"];
+}
+
+- (void)toggle:(id)sender {
+    self.recording = !_recording;
+    if (_recording) [self.window makeFirstResponder:self];
+}
+
+- (void)finish:(NSString *)shortcut {
+    self.recording = NO;
+    self.shortcut = shortcut;
+    if (_recorded) _recorded(shortcut);
+}
+
+- (void)record:(NSEvent *)event {
+    if (event.isARepeat) return;
+    NSEventModifierFlags held = shortcutModifiers(event);
+    if (!held && event.keyCode == kVK_Escape) { self.recording = NO; return; }
+    if (!held && event.keyCode == kVK_Tab) { self.recording = NO; [super keyDown:event]; return; }
+    if (!held && (event.keyCode == kVK_Delete || event.keyCode == kVK_ForwardDelete)) { [self finish:@""]; return; }
+    NSString *pressed = pressedShortcut(event, YES);
+    if (!pressed) {
+        NSBeep();
+        [self show:@"Hold ⌃, ⌥ or ⌘ Too"];
+        return;
+    }
+    [self finish:pressed];
+}
+
+- (void)keyDown:(NSEvent *)event {
+    if (_recording) [self record:event];
+    else [super keyDown:event];
+}
+
+// shortcuts with command come here before keyDown
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (!_recording || event.type != NSEventTypeKeyDown || self.window.firstResponder != self) return [super performKeyEquivalent:event];
+    [self record:event];
+    return YES;
+}
+
+- (void)flagsChanged:(NSEvent *)event {
+    if (!_recording) { [super flagsChanged:event]; return; }
+    NSString *held = modifierSymbols(shortcutModifiers(event));
+    [self show:held.length ? [held stringByAppendingString:@" …"] : @"Press a Shortcut…"];
+}
+
+- (BOOL)resignFirstResponder {
+    if (_recording) self.recording = NO;
+    return [super resignFirstResponder];
+}
+
+- (void)taken {
+    NSBeep();
+    [self show:@"Cuebar Already Uses That"];
+}
+
+@end
 
 @interface SettingsWindow : Preferences <NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSToolbarDelegate>
 @property NSSearchField *search;
@@ -20,6 +145,7 @@ typedef NS_ENUM(NSInteger, LauncherDestination) {
 @property NSMutableSet<NSString *> *opened;
 - (void)extensionsChanged;
 - (void)keysChanged;
+- (void)emojiChanged;
 - (void)permissionsChanged;
 @property NSMutableArray<NSString *> *codexModels, *claudeModels;
 @end
@@ -64,10 +190,10 @@ static NSStackView *vertical(NSArray<NSView *> *items, CGFloat gap) {
     return stack;
 }
 
-static NSView *row(NSString *name, NSString *hint, NSView *control) {
+static NSView *tintedRow(NSString *name, NSString *hint, NSColor *tint, NSView *control) {
     NSView *line = [NSView new];
     NSStackView *text = vertical(@[settingText(name, 13, NSFontWeightRegular, NSColor.labelColor)], 3);
-    if (hint) [text addArrangedSubview:settingText(hint, 12, NSFontWeightRegular, NSColor.secondaryLabelColor)];
+    if (hint) [text addArrangedSubview:settingText(hint, 12, NSFontWeightRegular, tint)];
     text.translatesAutoresizingMaskIntoConstraints = control.translatesAutoresizingMaskIntoConstraints = NO;
     [line addSubview:text];
     [line addSubview:control];
@@ -84,6 +210,10 @@ static NSView *row(NSString *name, NSString *hint, NSView *control) {
         [text.topAnchor constraintGreaterThanOrEqualToAnchor:line.topAnchor constant:10]
     ]];
     return line;
+}
+
+static NSView *row(NSString *name, NSString *hint, NSView *control) {
+    return tintedRow(name, hint, NSColor.secondaryLabelColor, control);
 }
 
 static NSView *listRow(NSArray<NSView *> *leading, NSString *name, NSString *hint, NSArray<NSView *> *trailing, CGFloat inset, CGFloat height) {
@@ -130,7 +260,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 @implementation SettingsWindow
 
 - (NSArray<NSString *> *)titles {
-    return @[@"General", @"Appearance", @"Clipboard", @"Extensions", @"Ask AI"];
+    return @[@"General", @"Appearance", @"Clipboard", @"Emoji", @"Extensions", @"Ask AI"];
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)tableView { return _matches.count; }
@@ -138,8 +268,9 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 - (NSView *)tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)index {
     NSInteger page = _matches[index].integerValue;
     NSString *title = self.titles[page];
-    NSArray *symbols = @[@"gearshape.fill", @"circle.lefthalf.filled", @"doc.on.clipboard.fill", @"puzzlepiece.extension.fill", @"sparkles"];
-    NSArray *colors = @[NSColor.systemGrayColor, NSColor.systemBlueColor, NSColor.systemOrangeColor, NSColor.systemPurpleColor, NSColor.systemIndigoColor];
+    NSArray *symbols = @[@"gearshape.fill", @"circle.lefthalf.filled", @"doc.on.clipboard.fill", @"face.smiling.inverse", @"puzzlepiece.extension.fill", @"sparkles"];
+    NSArray *colors = @[NSColor.systemGrayColor, NSColor.systemBlueColor, NSColor.systemOrangeColor, NSColor.systemYellowColor,
+                        NSColor.systemPurpleColor, NSColor.systemIndigoColor];
     NSTableCellView *cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, column.width, 32)];
     NSView *tile = [[NSView alloc] initWithFrame:NSMakeRect(3, 5, 22, 22)];
     tile.wantsLayer = YES;
@@ -172,6 +303,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     NSArray *terms = @[@"general keyboard open launcher shortcut hotkeys aliases apps applications index refresh updates version welcome snippets expand keyword text replacement typing spotlight command cmd space replace menu bar status icon tray background login startup boot permissions accessibility automation privacy automatic download install quit exit",
                        @"appearance theme light dark translucent background glass transparency compact mode size window",
                        @"clipboard history privacy encrypted storage copy paste",
+                       @"emoji symbols picker smiley keyboard shortcut hotkey skin tone frequently used recent",
                        @"extensions raycast store manage install uninstall remove disable commands configure folder plugins",
                        @"ask ai default provider apple intelligence ollama codex cli claude code openai anthropic model terminal gpt opus sonnet haiku fable reasoning effort thinking"];
     NSMutableArray *results = [NSMutableArray new];
@@ -196,6 +328,12 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
 }
 
 - (void)sendEvent:(NSEvent *)event {
+    // a shortcut being recorded gets every key, escape and command f too
+    if (event.type == NSEventTypeKeyDown && [self.firstResponder isKindOfClass:ShortcutRecorder.class] &&
+        ((ShortcutRecorder *)self.firstResponder).recording) {
+        [(ShortcutRecorder *)self.firstResponder record:event];
+        return;
+    }
     if (event.type == NSEventTypeKeyDown) {
         if (shortcutModifiers(event) == NSEventModifierFlagCommand && [shortcutKey(event) isEqual:@"f"]) {
             ((NSSplitViewController *)self.contentViewController).splitViewItems.firstObject.collapsed = NO;
@@ -460,6 +598,66 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
     ];
 }
 
+- (void)clearEmojiShortcut:(id)sender { [app.events addObject:@[@58, @""]]; }
+
+- (void)toneChanged:(NSPopUpButton *)sender {
+    emojiTone = (uint32_t)sender.indexOfSelectedItem;
+    emit(59 | (emojiTone << 8));
+}
+
+- (void)clearFrequent:(id)sender {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = @"Clear frequently used emoji?";
+    alert.informativeText = @"The picker starts learning which ones you use again.";
+    [alert addButtonWithTitle:@"Cancel"];
+    [alert addButtonWithTitle:@"Clear"].hasDestructiveAction = YES;
+    if ([alert runModal] == NSAlertSecondButtonReturn) emit(60);
+}
+
+- (NSArray<NSView *> *)emojiPage {
+    ShortcutRecorder *recorder = [ShortcutRecorder recorder];
+    recorder.shortcut = emojiHotkey;
+    recorder.accessibilityLabel = @"Emoji picker shortcut";
+    recorder.recorded = ^(NSString *shortcut) { [app.events addObject:@[@58, shortcut]]; };
+    [recorder.widthAnchor constraintGreaterThanOrEqualToConstant:160].active = YES;
+    NSStackView *keys = [NSStackView stackViewWithViews:@[recorder]];
+    keys.spacing = 4;
+    if (emojiHotkey.length) {
+        NSButton *clear = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"xmark.circle.fill" accessibilityDescription:nil]
+                                             target:self action:@selector(clearEmojiShortcut:)];
+        clear.bordered = NO;
+        clear.contentTintColor = NSColor.tertiaryLabelColor;
+        clear.accessibilityLabel = @"Remove emoji picker shortcut";
+        [keys insertArrangedSubview:clear atIndex:0];
+    }
+    BOOL failed = emojiFailed && emojiNote.length;
+    NSString *hint = emojiNote.length ? emojiNote : @"Click, then press the keys. Works in any app.";
+    NSPopUpButton *tone = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+    [tone addItemsWithTitles:@[@"✋  Default", @"✋🏻  Light", @"✋🏼  Medium-Light", @"✋🏽  Medium", @"✋🏾  Medium-Dark", @"✋🏿  Dark"]];
+    [tone selectItemAtIndex:MIN(emojiTone, 5u)];
+    tone.accessibilityLabel = @"Skin tone";
+    tone.target = self;
+    tone.action = @selector(toneChanged:);
+    NSButton *forget = [NSButton buttonWithTitle:@"Clear…" target:self action:@selector(clearFrequent:)];
+    forget.enabled = emojiFrequent > 0;
+    NSString *remembered = !emojiFrequent ? @"Emoji you pick often show up first." :
+        emojiFrequent == 1 ? @"1 emoji remembered on this Mac." :
+        [NSString stringWithFormat:@"%u emoji remembered on this Mac.", emojiFrequent];
+    return @[
+        group(@[row(@"Emoji and symbols", @"Search by name, meaning or related words.",
+                    [self button:@"Open Picker…" destination:EmojiPicker])]),
+        section(@"Keyboard", @[
+            tintedRow(@"Open the emoji picker", hint, failed ? NSColor.systemRedColor : NSColor.secondaryLabelColor, keys)
+        ]),
+        section(@"Picker", @[
+            row(@"Skin tone", @"Used for emoji that come in different skin tones. An emoji’s actions can change it too.", tone),
+            row(@"Frequently used", remembered, forget)
+        ])
+    ];
+}
+
+- (void)emojiChanged { if (_page == Emoji && _matches.count) [self showPage]; }
+
 - (NSArray<NSView *> *)extensionsPage {
     NSButton *folder = [NSButton buttonWithTitle:@"Open in Finder…" target:app action:@selector(button:)];
     folder.tag = 19;
@@ -678,6 +876,7 @@ static NSView *section(NSString *name, NSArray<NSView *> *rows) {
         case General: sections = [self generalPage]; break;
         case Appearance: sections = [self appearancePage]; break;
         case Clipboard: sections = [self clipboardPage]; break;
+        case Emoji: sections = [self emojiPage]; break;
         case Extensions: sections = [self extensionsPage]; break;
         case AskAI: sections = [self aiPage]; break;
     }
@@ -820,6 +1019,26 @@ void settingsKeysChanged(uint32_t keys) {
     SettingsWindow *prefs = (SettingsWindow *)app.preferences;
     prefs.flags = (prefs.flags & ~(2u | 8u | 1u << 22)) | keys;
     if (prefs.visible) [prefs keysChanged];
+}
+
+void bc_emoji_settings(uint32_t tone, uint32_t frequent, const uint8_t *hotkey, size_t hlen, const uint8_t *note, size_t nlen,
+                       uint32_t failed) {
+    @autoreleasepool {
+        emojiTone = tone;
+        emojiFrequent = frequent;
+        emojiHotkey = str(hotkey, hlen);
+        emojiNote = str(note, nlen);
+        emojiFailed = failed != 0;
+        if ([app.preferences isKindOfClass:SettingsWindow.class] && app.preferences.visible) [(SettingsWindow *)app.preferences emojiChanged];
+    }
+}
+
+BOOL settingsShortcutTaken(void) {
+    if (![app.preferences isKindOfClass:SettingsWindow.class] || !app.preferences.keyWindow) return NO;
+    id responder = app.preferences.firstResponder;
+    if (![responder isKindOfClass:ShortcutRecorder.class] || ![(ShortcutRecorder *)responder recording]) return NO;
+    [(ShortcutRecorder *)responder taken];
+    return YES;
 }
 
 void settingsPermissionsChanged(void) {

@@ -69,12 +69,12 @@ static void expectMatch(NSString *layout, unsigned short code, NSEventModifierFl
     }
 }
 
-static void expectPressed(NSString *layout, unsigned short code, NSEventModifierFlags flags, NSString *expected) {
+static void expectPressed(NSString *layout, unsigned short code, NSEventModifierFlags flags, BOOL command, NSString *expected) {
     // #given
     NSEvent *event = layoutEvent(layout, code, flags);
 
     // #when
-    NSString *pressed = pressedShortcut(event);
+    NSString *pressed = pressedShortcut(event, command);
 
     // #then
     if (pressed != expected && ![pressed isEqual:expected]) {
@@ -100,15 +100,21 @@ static void expectKey(NSString *layout, uint32_t character, NSInteger expected) 
 int main(void) {
     @autoreleasepool {
         NSEventModifierFlags control = NSEventModifierFlagControl, option = NSEventModifierFlagOption;
-        expectPressed(@"Danish", kVK_ANSI_Period, control, @"Ctrl+.");
-        expectPressed(@"US", kVK_ANSI_Period, control, @"Ctrl+.");
-        expectPressed(@"Danish", kVK_ANSI_Minus, control, @"Ctrl++");
-        expectPressed(@"Danish", kVK_ANSI_LeftBracket, control | option, @"Ctrl+Option+Å");
-        expectPressed(@"Danish", kVK_ANSI_Period, control | NSEventModifierFlagShift, @"Ctrl+Shift+.");
-        expectPressed(@"Danish", kVK_ANSI_Period, NSEventModifierFlagCommand, nil);
-        expectPressed(@"Danish", kVK_ANSI_Period, 0, nil);
-        expectPressed(@"Danish", kVK_Return, control, nil);
-        expectPressed(@"Danish", kVK_Delete, option, nil);
+        expectPressed(@"Danish", kVK_ANSI_Period, control, NO, @"Ctrl+.");
+        expectPressed(@"US", kVK_ANSI_Period, control, NO, @"Ctrl+.");
+        expectPressed(@"Danish", kVK_ANSI_Minus, control, NO, @"Ctrl++");
+        expectPressed(@"Danish", kVK_ANSI_LeftBracket, control | option, NO, @"Ctrl+Option+Å");
+        expectPressed(@"Danish", kVK_ANSI_Period, control | NSEventModifierFlagShift, NO, @"Ctrl+Shift+.");
+        expectPressed(@"Danish", kVK_ANSI_Period, NSEventModifierFlagCommand, NO, nil);
+        expectPressed(@"Danish", kVK_ANSI_Period, 0, NO, nil);
+        expectPressed(@"Danish", kVK_Return, control, NO, nil);
+        expectPressed(@"Danish", kVK_Delete, option, NO, nil);
+        expectPressed(@"US", kVK_Space, control | NSEventModifierFlagCommand, NO, @"Ctrl+Cmd+Space");
+        expectPressed(@"Danish", kVK_Space, option, NO, @"Option+Space");
+        expectPressed(@"US", kVK_Space, 0, NO, nil);
+        expectPressed(@"US", kVK_Space, NSEventModifierFlagCommand, NO, nil);
+        expectPressed(@"US", kVK_Space, NSEventModifierFlagCommand, YES, @"Cmd+Space");
+        expectPressed(@"US", kVK_ANSI_E, NSEventModifierFlagCommand | NSEventModifierFlagShift, YES, @"Shift+Cmd+E");
 
         expectKey(@"Danish", '.', kVK_ANSI_Period);
         expectKey(@"Danish", ',', kVK_ANSI_Comma);

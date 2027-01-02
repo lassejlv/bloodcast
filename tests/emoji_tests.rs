@@ -3,6 +3,7 @@ use crate::app::navigation::{navigate, refresh};
 use crate::app::state::{Page, State};
 use crate::features::emoji::picker::{emoji_step, emoji_used};
 use crate::features::emoji::search::{Related, load_emoji};
+use crate::features::emoji::settings::emoji_settings_event;
 
 const PICKER: &str = "
 😀\tgrinning face\tSmileys & People\t\t10\tcheerful happy smile
@@ -161,4 +162,19 @@ fn related_words_from_the_system_fill_gaps_in_the_emoji_keywords() {
     refresh(&mut s);
     assert_eq!(s.rows.len(), 3);
     assert_eq!(s.rows[0].id, "🐱");
+}
+
+#[test]
+fn emoji_settings_change_the_tone_forget_frequent_ones_and_refuse_bare_shortcuts() {
+    let mut s = picker();
+    emoji_used(&mut s, "😀");
+    emoji_settings_event(&mut s, 59, 3, None);
+    assert_eq!(s.settings.skin_tone, 3);
+    assert!(s.rows.iter().any(|row| row.id == "👍🏽"));
+    emoji_settings_event(&mut s, 59, 6, None);
+    assert_eq!(s.settings.skin_tone, 3);
+    emoji_settings_event(&mut s, 60, 0, None);
+    assert!(s.settings.emoji.is_empty());
+    emoji_settings_event(&mut s, 58, 0, Some("Space"));
+    assert!(s.settings.bindings.is_empty());
 }

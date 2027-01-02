@@ -11,6 +11,8 @@ use crate::extensions::store::open_store;
 use crate::features::ai::assistant::{default_provider, providers};
 use crate::features::ai::cli_assistant::cli_path;
 use crate::features::ai::cli_models::{codex_models, effort_index, model_menu};
+use crate::features::emoji::picker::open_emoji;
+use crate::features::emoji::settings::send_emoji_settings;
 use crate::features::saved::history::{clear_vault, toggle_vault};
 
 /// Packs the AI settings for the native window. Bits 9–11 hold the provider menu index, bits
@@ -104,6 +106,8 @@ pub(crate) fn show_settings(s: &mut State) {
         &s.settings.claude_model,
         &["sonnet", "opus", "haiku", "fable"].map(String::from),
     );
+    // the window reads these while it builds
+    send_emoji_settings(s, "", false);
     native::settings(
         flag(s.settings.light),
         flag(s.settings.glass),
@@ -132,6 +136,7 @@ pub(crate) fn leave_settings(s: &mut State, destination: u64) {
             return;
         }
         7 => navigate(s, Page::Ask),
+        8 => open_emoji(s),
         _ => {}
     }
     show_panel(s);

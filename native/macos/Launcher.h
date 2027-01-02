@@ -149,6 +149,8 @@ void setUpdateHabit(uint32_t habit, BOOL on);
 uint32_t bc_access(void);
 void bc_ask_access(void);
 void settingsKeysChanged(uint32_t keys);
+// tells a shortcut being recorded in settings that cuebar already uses the keys, and whether one was
+BOOL settingsShortcutTaken(void);
 // capability bits for the launcher shortcut, 2 when there is one, 8 for ⌃ ⌥ space and 1 << 22 for ⌘ space
 uint32_t launchKeys(void);
 void dissolve(NSView *view, CGFloat band);
